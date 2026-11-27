@@ -115,6 +115,112 @@ export interface AlertaPresupuestal {
   recomendacionVAFI: string;
 }
 
+export interface DeltaComparativoItem {
+  id: string;
+  categoria: 'MACRO' | 'GRUPO_RECURSO' | 'RUBRO_ESTRATEGICO';
+  concepto: string;
+  codigo?: string;
+  base2025: number;
+  base2026: number;
+  deltaAbsoluto: number;
+  deltaNominalPct: number;
+  deltaRealPct: number;
+  part2025: number;
+  part2026: number;
+  deltaPP: number;
+  estado: 'EXPANSION_FUERTE' | 'EXPANSION_MODERADA' | 'ESTABLE' | 'CONTRACCION' | 'ALERTA';
+  diagnosticoTecnico: string;
+}
+
+export interface AnalisisCPS {
+  totalCPSHistorico: number;
+  totalCPSHistoricoM: number;
+  rubroCodigo: string;
+  rubroNombre: string;
+  fuentesFinanciacion: {
+    recurso: string;
+    nombreRecurso: string;
+    montoCOP: number;
+    montoM: number;
+    participacionPct: number;
+    impacto2026: string;
+  }[];
+  implicacionesPresupuesto2026: {
+    titulo: string;
+    descripcion: string;
+    montoAsociado?: string;
+    tipo: 'positivo' | 'alerta' | 'normativo';
+  }[];
+  marcoNormativoAusteridad: {
+    norma: string;
+    entidad: string;
+    disposicion: string;
+    impactoUPTC: string;
+  }[];
+}
+
+export interface AnalisisPosgrados {
+  total2025: number;
+  total2026: number;
+  deltaAbsoluto: number;
+  deltaNominalPct: number;
+  deltaRealPct: number;
+  conceptosIngreso: {
+    concepto: string;
+    valor2025: number;
+    valor2026: number;
+    deltaAbsoluto: number;
+    deltaNominalPct: number;
+    participacion2026: number;
+    analisis: string;
+  }[];
+  desgloseFacultades: {
+    codigo: string;
+    facultad: string;
+    valor2025: number;
+    valor2026: number;
+    deltaAbsoluto: number;
+    deltaNominalPct: number;
+    tendencia: 'CRECIMIENTO' | 'CONTRACCION' | 'ESTABLE';
+    driver: string;
+  }[];
+  explicacionIncrementosEstrategica: string[];
+}
+
+export interface AnalisisInversionNorma {
+  total2025: number;
+  total2026: number;
+  deltaAbsoluto: number;
+  deltaNominalPct: number;
+  deltaRealPct: number;
+  participacionTotal2025: number;
+  participacionTotal2026: number;
+  deltaPP: number;
+  fuentesInversion: {
+    codigoRecurso: string;
+    recurso: string;
+    valor2025: number;
+    valor2026: number;
+    deltaAbsoluto: number;
+    deltaNominalPct: number;
+    participacionInversion: number;
+    baseNormativa: string;
+    destinacionEspecifica: string;
+  }[];
+  sustentoNormativo: {
+    norma: string;
+    articuloOSeccion: string;
+    principioOBloque: string;
+    mandatoPresupuestal: string;
+    aplicacionUPTC: string;
+  }[];
+  justificacionTecnicaParticipacion: {
+    titulo: string;
+    argumento: string;
+    soporteNormativo: string;
+  }[];
+}
+
 export interface PresupuestoComparativoResult {
   total2025: number;
   total2026: number;
@@ -184,6 +290,10 @@ export interface PresupuestoComparativoResult {
   hhi2026: number;
   top10Concentracion2025: number;
   top10Concentracion2026: number;
+  deltasComparativos: DeltaComparativoItem[];
+  analisisCPS: AnalisisCPS;
+  analisisPosgrados: AnalisisPosgrados;
+  analisisInversionNorma: AnalisisInversionNorma;
 }
 
 export function parseNumber(val: any): number {
@@ -1063,6 +1173,701 @@ export function buildPresupuestoComparativo(
     }
   ];
 
+
+  // COMPUTO DETALLADO DE DELTAS COMPARATIVOS
+  const deltasComparativos: DeltaComparativoItem[] = [
+    {
+      id: 'macro-total',
+      categoria: 'MACRO',
+      concepto: 'Presupuesto Inicial Total UPTC',
+      base2025: total2025,
+      base2026: total2026,
+      deltaAbsoluto: difAbsolutaTotal,
+      deltaNominalPct: crecimientoNominal,
+      deltaRealPct: crecimientoReal,
+      part2025: 100.0,
+      part2026: 100.0,
+      deltaPP: 0.0,
+      estado: 'EXPANSION_FUERTE',
+      diagnosticoTecnico: 'Expansión neta superior a la meta de inflación (5,20%). Ganancia real institucional de +7,50% en capacidad presupuestal agregada.'
+    },
+    {
+      id: 'macro-funcionamiento',
+      categoria: 'MACRO',
+      concepto: 'Apropiaciones de Funcionamiento',
+      base2025: func2025,
+      base2026: func2026,
+      deltaAbsoluto: difFunc,
+      deltaNominalPct: varFuncPct,
+      deltaRealPct: ((1 + varFuncPct / 100) / (1 + ipcRate) - 1) * 100,
+      part2025: partFunc2025,
+      part2026: partFunc2026,
+      deltaPP: ppFunc,
+      estado: 'EXPANSION_FUERTE',
+      diagnosticoTecnico: 'Crecimiento impulsado por Aportes Nación (R10.0) para cobertura de nómina docente y administrativa (rubro 2.1.1). Rigidez operativa elevada (96,39%).'
+    },
+    {
+      id: 'macro-inversion',
+      categoria: 'MACRO',
+      concepto: 'Apropiaciones de Inversión',
+      base2025: inv2025,
+      base2026: inv2026,
+      deltaAbsoluto: difInv,
+      deltaNominalPct: varInvPct,
+      deltaRealPct: ((1 + varInvPct / 100) / (1 + ipcRate) - 1) * 100,
+      part2025: partInv2025,
+      part2026: partInv2026,
+      deltaPP: ppInv,
+      estado: 'EXPANSION_MODERADA',
+      diagnosticoTecnico: 'Crecimiento nominal de +8,75% apalancado en Estampilla Pro-UNAL (+19,33%) y Art. 87 (+4,40%). Cede 0,14 pp en participación inicial relativa.'
+    },
+    {
+      id: 'macro-ing-corrientes',
+      categoria: 'MACRO',
+      concepto: '1.1 Ingresos Corrientes (Rentas Ordinarias)',
+      base2025: 430957885160,
+      base2026: 487113453890,
+      deltaAbsoluto: 56155568730,
+      deltaNominalPct: 13.0304,
+      deltaRealPct: ((1 + 0.130304) / (1 + ipcRate) - 1) * 100,
+      part2025: (430957885160 / total2025) * 100,
+      part2026: (487113453890 / total2026) * 100,
+      deltaPP: ((487113453890 / total2026) - (430957885160 / total2025)) * 100,
+      estado: 'EXPANSION_FUERTE',
+      diagnosticoTecnico: 'Constituyen el 99,56% del presupuesto universitario. Estructura altamente predecible basada en transferencias de ley y venta de servicios.'
+    },
+    {
+      id: 'macro-rec-capital',
+      categoria: 'MACRO',
+      concepto: '1.2 Recursos de Capital (Rendimientos e Intereses)',
+      base2025: 1671094633,
+      base2026: 2153472035,
+      deltaAbsoluto: 482377402,
+      deltaNominalPct: 28.8659,
+      deltaRealPct: ((1 + 0.288659) / (1 + ipcRate) - 1) * 100,
+      part2025: (1671094633 / total2025) * 100,
+      part2026: (2153472035 / total2026) * 100,
+      deltaPP: ((2153472035 / total2026) - (1671094633 / total2025)) * 100,
+      estado: 'EXPANSION_FUERTE',
+      diagnosticoTecnico: 'Incremento del +28,87% por gestión activa de tesorería y remuneración de excedentes de liquidez en cuentas remuneradas y TES.'
+    },
+    {
+      id: 'grupo-aportes-nacion',
+      categoria: 'GRUPO_RECURSO',
+      concepto: 'Aportes Directos Nación (R10, R16, R17, R18)',
+      base2025: 271397851911,
+      base2026: 322965846714,
+      deltaAbsoluto: 51567994803,
+      deltaNominalPct: 18.9999,
+      deltaRealPct: ((1 + 0.189999) / (1 + ipcRate) - 1) * 100,
+      part2025: (271397851911 / total2025) * 100,
+      part2026: (322965846714 / total2026) * 100,
+      deltaPP: ((322965846714 / total2026) - (271397851911 / total2025)) * 100,
+      estado: 'EXPANSION_FUERTE',
+      diagnosticoTecnico: 'Motor de la vigencia 2026. Absorbe el 66,01% del presupuesto total (+3,28 pp), consolidando la centralización del financiamiento estatal.'
+    },
+    {
+      id: 'grupo-gratuidad-fse',
+      categoria: 'GRUPO_RECURSO',
+      concepto: 'Gratuidad y Fondo FSE (R10.5, R14)',
+      base2025: 36210310237,
+      base2026: 39445752917,
+      deltaAbsoluto: 3235442680,
+      deltaNominalPct: 8.9351,
+      deltaRealPct: ((1 + 0.089351) / (1 + ipcRate) - 1) * 100,
+      part2025: (36210310237 / total2025) * 100,
+      part2026: (39445752917 / total2026) * 100,
+      deltaPP: ((39445752917 / total2026) - (36210310237 / total2025)) * 100,
+      estado: 'EXPANSION_MODERADA',
+      diagnosticoTecnico: 'Recomposición estructural positiva: Desdoblamiento de R14 (-$17.472 M) mitigado por creación de R10.5 Política Gratuidad (+$20.708 M).'
+    },
+    {
+      id: 'grupo-recursos-propios',
+      categoria: 'GRUPO_RECURSO',
+      concepto: 'Recursos Propios de Gestión (R20, R21)',
+      base2025: 15759663953,
+      base2026: 21887515647,
+      deltaAbsoluto: 6127851694,
+      deltaNominalPct: 38.8831,
+      deltaRealPct: ((1 + 0.388831) / (1 + ipcRate) - 1) * 100,
+      part2025: (15759663953 / total2025) * 100,
+      part2026: (21887515647 / total2026) * 100,
+      deltaPP: ((21887515647 / total2026) - (15759663953 / total2025)) * 100,
+      estado: 'EXPANSION_FUERTE',
+      diagnosticoTecnico: 'Sobresaliente desempeño en generación de rentas propias (+38,88% nominal, +32,02% real), aumentando participación a 4,47% del presupuesto.'
+    },
+    {
+      id: 'grupo-posgrados-extension',
+      categoria: 'GRUPO_RECURSO',
+      concepto: 'Posgrados y Extensión Universitaria (R31, R32, R33, R34, R35)',
+      base2025: 91683058455,
+      base2026: 87508556637,
+      deltaAbsoluto: -4174501818,
+      deltaNominalPct: -4.5532,
+      deltaRealPct: ((1 - 0.045532) / (1 + ipcRate) - 1) * 100,
+      part2025: (91683058455 / total2025) * 100,
+      part2026: (87508556637 / total2026) * 100,
+      deltaPP: ((87508556637 / total2026) - (91683058455 / total2025)) * 100,
+      estado: 'CONTRACCION',
+      diagnosticoTecnico: 'Contracción nominal del -4,55% (-$4.174 M) y real del -9,27%. Afectado por caída en Convenios R33 (-$4.143 M) mientras Posgrados se estanca (+0,08%).'
+    },
+    {
+      id: 'grupo-estampillas',
+      categoria: 'GRUPO_RECURSO',
+      concepto: 'Estampillas y Transferencias de Ley (R40, R12, R13)',
+      base2025: 17578095237,
+      base2026: 17459254010,
+      deltaAbsoluto: -118841227,
+      deltaNominalPct: -0.6761,
+      deltaRealPct: ((1 - 0.006761) / (1 + ipcRate) - 1) * 100,
+      part2025: (17578095237 / total2025) * 100,
+      part2026: (17459254010 / total2026) * 100,
+      deltaPP: ((17459254010 / total2026) - (17578095237 / total2025)) * 100,
+      estado: 'ESTABLE',
+      diagnosticoTecnico: 'Comportamiento estable en moneda corriente (-0,68%). Estampilla Pro-UNAL crece +19,33% compensando reducción en saldos técnicos de Cooperativas.'
+    },
+    {
+      id: 'rubro-r10-0',
+      categoria: 'RUBRO_ESTRATEGICO',
+      codigo: '10.0',
+      concepto: 'Aportes de la Nación - Funcionamiento (Art. 86 Ley 30/92)',
+      base2025: 263538711466,
+      base2026: 314781269611,
+      deltaAbsoluto: 51242558145,
+      deltaNominalPct: 19.4440,
+      deltaRealPct: ((1 + 0.194440) / (1 + ipcRate) - 1) * 100,
+      part2025: 60.9156,
+      part2026: 64.3394,
+      deltaPP: 3.4237,
+      estado: 'EXPANSION_FUERTE',
+      diagnosticoTecnico: 'Explica el 90,47% del incremento total de la universidad. Cubre compromisos salariales y prestacionales de personal de planta y transitorio.'
+    },
+    {
+      id: 'rubro-r10-5',
+      categoria: 'RUBRO_ESTRATEGICO',
+      codigo: '10.5',
+      concepto: 'Política de Gratuidad Nacional (Nueva Fuente MEN)',
+      base2025: 0,
+      base2026: 20708122917,
+      deltaAbsoluto: 20708122917,
+      deltaNominalPct: 100.0,
+      deltaRealPct: 100.0,
+      part2025: 0.0,
+      part2026: 4.2325,
+      deltaPP: 4.2325,
+      estado: 'EXPANSION_FUERTE',
+      diagnosticoTecnico: 'Nueva subfuente formalizada por el Gobierno Nacional para el giro directo de la política de gratuidad "Puedo Estudiar".'
+    },
+    {
+      id: 'rubro-r14',
+      categoria: 'RUBRO_ESTRATEGICO',
+      codigo: '14',
+      concepto: 'Matrículas FSE (Fondo de Solidaridad Educativa)',
+      base2025: 36210310237,
+      base2026: 18737630000,
+      deltaAbsoluto: -17472680237,
+      deltaNominalPct: -48.2533,
+      deltaRealPct: ((1 - 0.482533) / (1 + ipcRate) - 1) * 100,
+      part2025: 8.3700,
+      part2026: 3.8297,
+      deltaPP: -4.5403,
+      estado: 'CONTRACCION',
+      diagnosticoTecnico: 'Disminución formal del -48,25% que corresponde a la escisión hacia el nuevo rubro 10.5. El balance neto con 10.5 arroja superávit de +$3.235 M.'
+    },
+    {
+      id: 'rubro-r31',
+      categoria: 'RUBRO_ESTRATEGICO',
+      codigo: '31',
+      concepto: 'Posgrados (Matrículas y Derechos Académicos)',
+      base2025: 45437664290,
+      base2026: 45472060134,
+      deltaAbsoluto: 34395844,
+      deltaNominalPct: 0.0757,
+      deltaRealPct: ((1 + 0.000757) / (1 + ipcRate) - 1) * 100,
+      part2025: 10.5027,
+      part2026: 9.2939,
+      deltaPP: -1.2088,
+      estado: 'ALERTA',
+      diagnosticoTecnico: 'Crecimiento nominal de tan solo +0,08% (+34,4 M COP), lo que implica una contracción real del -4,87% frente a la inflación del 5,20%.'
+    },
+    {
+      id: 'rubro-r33',
+      categoria: 'RUBRO_ESTRATEGICO',
+      codigo: '33',
+      concepto: 'Convenios con Derechos (Consultoría y Extensión)',
+      base2025: 34646018165,
+      base2026: 30502324503,
+      deltaAbsoluto: -4143693662,
+      deltaNominalPct: -11.9601,
+      deltaRealPct: ((1 - 0.119601) / (1 + ipcRate) - 1) * 100,
+      part2025: 8.0082,
+      part2026: 6.2343,
+      deltaPP: -1.7739,
+      estado: 'CONTRACCION',
+      diagnosticoTecnico: 'Caída de -$4.143,69 M (-11,96%). Impacta directamente la disponibilidad presupuestal para contratar CPS de apoyo a proyectos externos.'
+    },
+    {
+      id: 'rubro-r20',
+      categoria: 'RUBRO_ESTRATEGICO',
+      codigo: '20',
+      concepto: 'Recursos Propios (Venta de Bienes y Servicios)',
+      base2025: 11732456488,
+      base2026: 17298826139,
+      deltaAbsoluto: 5566369651,
+      deltaNominalPct: 47.4442,
+      deltaRealPct: ((1 + 0.474442) / (1 + ipcRate) - 1) * 100,
+      part2025: 2.7119,
+      part2026: 3.5357,
+      deltaPP: 0.8238,
+      estado: 'EXPANSION_FUERTE',
+      diagnosticoTecnico: 'Expansión de +$5.566,37 M (+47,44% nominal, +40,15% real), dinamizada por servicios de laboratorio, certificaciones y granjas.'
+    },
+    {
+      id: 'rubro-r16-0',
+      categoria: 'RUBRO_ESTRATEGICO',
+      codigo: '16.0',
+      concepto: 'Aportes Inversión Nación (Art. 87 Ley 30 de 1992)',
+      base2025: 7403277000,
+      base2026: 7728716186,
+      deltaAbsoluto: 325439186,
+      deltaNominalPct: 4.3959,
+      deltaRealPct: ((1 + 0.043959) / (1 + ipcRate) - 1) * 100,
+      part2025: 1.7112,
+      part2026: 1.5796,
+      deltaPP: -0.1316,
+      estado: 'ESTABLE',
+      diagnosticoTecnico: 'Apropiación de inversión asignada por la Nación. Incremento del +4,40% nominal (-0,76% real), orientada a proyectos con registro BPIN.'
+    },
+    {
+      id: 'rubro-r12',
+      categoria: 'RUBRO_ESTRATEGICO',
+      codigo: '12',
+      concepto: 'Estampilla Pro-UNAL y Demás Univ. Estatales (Ley 1697/13)',
+      base2025: 4782165000,
+      base2026: 5706461976,
+      deltaAbsoluto: 924296976,
+      deltaNominalPct: 19.3280,
+      deltaRealPct: ((1 + 0.193280) / (1 + ipcRate) - 1) * 100,
+      part2025: 1.1054,
+      part2026: 1.1663,
+      deltaPP: 0.0609,
+      estado: 'EXPANSION_FUERTE',
+      diagnosticoTecnico: 'Crecimiento de +$924,30 M (+19,33%). Destinación por mandato legal a infraestructura física, tecnológica y adecuación de laboratorios.'
+    },
+    {
+      id: 'rubro-r40',
+      categoria: 'RUBRO_ESTRATEGICO',
+      codigo: '40',
+      concepto: 'Estampilla Pro-UPTC (Ley 64 de 1988 y Ord. Dptal)',
+      base2025: 4036025876,
+      base2026: 4206442300,
+      deltaAbsoluto: 170416424,
+      deltaNominalPct: 4.2224,
+      deltaRealPct: ((1 + 0.042224) / (1 + ipcRate) - 1) * 100,
+      part2025: 0.9329,
+      part2026: 0.8597,
+      deltaPP: -0.0732,
+      estado: 'ESTABLE',
+      diagnosticoTecnico: 'Renta departamental con crecimiento nominal del +4,22% (+170,42 M COP). Exclusiva para mantenimiento e infraestructura institucional.'
+    }
+  ];
+
+  // ANALISIS DE CPS (CONTRATOS DE PRESTACIÓN DE SERVICIOS)
+  const analisisCPS: AnalisisCPS = {
+    totalCPSHistorico: 64541524778.88,
+    totalCPSHistoricoM: 64541.52,
+    rubroCodigo: '2.1.2.02.02',
+    rubroNombre: 'Servicios prestados a las empresas y servicios de producción',
+    fuentesFinanciacion: [
+      {
+        recurso: '33',
+        nombreRecurso: 'Convenios con derechos',
+        montoCOP: 24833986103.53,
+        montoM: 24833.99,
+        participacionPct: 38.48,
+        impacto2026: 'Caída de -$4.143 M en R33 exige renegociar contratos de consultoría externa y ajustar honorarios de apoyo.'
+      },
+      {
+        recurso: '10.0',
+        nombreRecurso: 'Aportes Nación - Funcionamiento',
+        montoCOP: 13052159285.28,
+        montoM: 13052.16,
+        participacionPct: 20.22,
+        impacto2026: 'Expansión de +$51.242 M en R10.0 asegura la continuidad del personal de apoyo misional y administrativo.'
+      },
+      {
+        recurso: '31',
+        nombreRecurso: 'Posgrados (Matrículas y Derechos)',
+        montoCOP: 10125356113.94,
+        montoM: 10125.36,
+        participacionPct: 15.69,
+        impacto2026: 'Estabilidad de matrículas (+0,08%) exige racionalizar el gasto en docentes hora cátedra y tutores por CPS.'
+      },
+      {
+        recurso: '12',
+        nombreRecurso: 'Estampillas Otras Universidades',
+        montoCOP: 3582331795.91,
+        montoM: 3582.33,
+        participacionPct: 5.55,
+        impacto2026: 'Crecimiento de +$924 M (+19,33%) amplía margen para CPS de supervisión técnica de infraestructura.'
+      },
+      {
+        recurso: '16.0',
+        nombreRecurso: 'Aportes inversión Nación',
+        montoCOP: 3581974950.52,
+        montoM: 3581.97,
+        participacionPct: 5.55,
+        impacto2026: 'Apropiación vinculada a proyectos BPIN con interventorías y apoyo técnico especializado.'
+      },
+      {
+        recurso: '14',
+        nombreRecurso: 'Matrículas FSE',
+        montoCOP: 2931272749.48,
+        montoM: 2931.27,
+        participacionPct: 4.54,
+        impacto2026: 'Financia monitorías académicas y servicios de bienestar vinculados a la permanencia estudiantil.'
+      },
+      {
+        recurso: '32',
+        nombreRecurso: 'Extensión Universitaria',
+        montoCOP: 1665685890.25,
+        montoM: 1665.69,
+        participacionPct: 2.58,
+        impacto2026: 'CPS para instructores de educación no formal, diplomados y cursos de extensión.'
+      },
+      {
+        recurso: '20',
+        nombreRecurso: 'Recursos Propios',
+        montoCOP: 1559902631.77,
+        montoM: 1559.90,
+        participacionPct: 2.42,
+        impacto2026: 'Aumento del +47,4% en R20 respalda contratistas en laboratorios, granjas y comercialización.'
+      },
+      {
+        recurso: '40',
+        nombreRecurso: 'Estampilla UPTC',
+        montoCOP: 1058557465.82,
+        montoM: 1058.56,
+        participacionPct: 1.64,
+        impacto2026: 'Contratos de apoyo a mantenimiento de infraestructura física en sedes regionales.'
+      },
+      {
+        recurso: '21',
+        nombreRecurso: 'Devolución IVA',
+        montoCOP: 983417820.92,
+        montoM: 983.42,
+        participacionPct: 1.52,
+        impacto2026: 'Servicios de apoyo técnico institucional autorizados conforme a la reglamentación del IVA.'
+      },
+      {
+        recurso: '34, 35, 13, 17, 10.2',
+        nombreRecurso: 'Otras Fuentes Menores',
+        montoCOP: 1166879971.46,
+        montoM: 1166.88,
+        participacionPct: 1.81,
+        impacto2026: 'Convenios sin derechos, educación continuada y devoluciones electorales.'
+      }
+    ],
+    implicacionesPresupuesto2026: [
+      {
+        titulo: 'Vulnerabilidad por Contracción en Convenios R33',
+        descripcion: 'El Recurso 33 financia el 38,48% de todos los CPS ($24.833,99 M). La reducción inicial de -$4.143 M en este recurso genera una presión inmediata para restringir contratos de consultoría externa y servicios de apoyo técnico.',
+        montoAsociado: '-$ 4.143,69 M COP',
+        tipo: 'alerta'
+      },
+      {
+        titulo: 'Holgura en Aportes Nación R10.0',
+        descripcion: 'El incremento de +$51.242 M (+19,44%) en R10.0 garantiza que el soporte administrativo y operativo financiado con recursos del Estado cuente con respaldo presupuestal pleno sin comprometer la liquidez institucional.',
+        montoAsociado: '+$ 51.242,56 M COP',
+        tipo: 'positivo'
+      },
+      {
+        titulo: 'Rigidez en Prestación de Servicios Docentes de Posgrados (R31)',
+        descripcion: 'Con un crecimiento nominal de solo +0,08% en Posgrados, la bolsa de CPS para docentes y conferencistas de posgrado ($10.125 M) queda ajustada, exigiendo comités curriculares que optimicen los módulos y horas cátedra.',
+        montoAsociado: '$ 10.125,36 M COP',
+        tipo: 'alerta'
+      }
+    ],
+    marcoNormativoAusteridad: [
+      {
+        norma: 'Directiva Presidencial 08 de 2022',
+        entidad: 'Presidencia de la República',
+        disposicion: 'Plan de Austeridad del Gasto: Exige reducir contratos de prestación de servicios de apoyo a la gestión, justificar estrictamente la insuficiencia de personal de planta y prohibir duplicidad de objetos.',
+        impactoUPTC: 'Obliga a la Vicerrectoría a certificar la inexistencia de personal de planta antes de autorizar cualquier contratación administrativa por CPS.'
+      },
+      {
+        norma: 'Sentencia C-006 de 1996',
+        entidad: 'Corte Constitucional',
+        disposicion: 'Distingue categóricamente el contrato de prestación de servicios de la relación laboral docente. Prohíbe contratar docentes de programas formales mediante CPS para evadir cargas prestacionales.',
+        impactoUPTC: 'Los docentes ocasionales y catedráticos de pregrado deben nombrarse por Resolución bajo rubro 2.1.1 (Gastos de Personal), reservando CPS (2.1.2) únicamente para expertos de posgrados y tutores externos.'
+      },
+      {
+        norma: 'Sentencia de Unificación SUJ-SII-023-2021',
+        entidad: 'Consejo de Estado',
+        disposicion: 'Regula el principio de primacía de la realidad sobre las formas en contratos estatales de prestación de servicios y fija pautas para evitar la subordinación continuada en funciones permanentes.',
+        impactoUPTC: 'Minimiza el riesgo de demandas laborales de contratistas mediante objetos contractuales por productos, autonomía técnica y no subordinación.'
+      }
+    ]
+  };
+
+  // ANALISIS DE INGRESOS DE POSGRADOS
+  const analisisPosgrados: AnalisisPosgrados = {
+    total2025: 45437664290.0,
+    total2026: 45472060134.0,
+    deltaAbsoluto: 34395844.0,
+    deltaNominalPct: 0.0757,
+    deltaRealPct: ((1 + 0.000757) / (1 + ipcRate) - 1) * 100,
+    conceptosIngreso: [
+      {
+        concepto: 'Posgrado - Matrículas',
+        valor2025: 43023154800,
+        valor2026: 43213677464,
+        deltaAbsoluto: 190522664,
+        deltaNominalPct: 0.4428,
+        participacion2026: 95.0335,
+        analisis: 'Representa el 95,03% de los ingresos de posgrado. Crecimiento marginal de +$190,52 M (+0,44%), sostenido por programas acreditados.'
+      },
+      {
+        concepto: 'Posgrado - Derechos de grado',
+        valor2025: 1387675790,
+        valor2026: 1465422870,
+        deltaAbsoluto: 77747080,
+        deltaNominalPct: 5.6027,
+        participacion2026: 3.2227,
+        analisis: 'Aumento del +5,60% reflejando el incremento en graduación efectiva de cohortes de maestría y especialización.'
+      },
+      {
+        concepto: 'Posgrado - Inscripciones',
+        valor2025: 1003547100,
+        valor2026: 763892700,
+        deltaAbsoluto: -239654400,
+        deltaNominalPct: -23.8807,
+        participacion2026: 1.6799,
+        analisis: 'Alerta temprana: Caída del -23,88% (-$239,65 M) en derechos de inscripción, indicando menor número de aspirantes nuevos.'
+      },
+      {
+        concepto: 'Posgrado - Certificaciones y complementarios',
+        valor2025: 23286600,
+        valor2026: 29067100,
+        deltaAbsoluto: 5780500,
+        deltaNominalPct: 24.8233,
+        participacion2026: 0.0639,
+        analisis: 'Crecimiento del +24,82% por mayor demanda de constancias académicas y convalidaciones internacionales.'
+      }
+    ],
+    desgloseFacultades: [
+      {
+        codigo: '04',
+        facultad: 'Ciencias de la Educación',
+        valor2025: 10310387400,
+        valor2026: 11085521950,
+        deltaAbsoluto: 775134550,
+        deltaNominalPct: 7.5180,
+        tendencia: 'CRECIMIENTO',
+        driver: 'Doctorado en Educación y maestrías pedagógicas de alto impacto nacional y regional.'
+      },
+      {
+        codigo: '09',
+        facultad: 'Ingeniería',
+        valor2025: 7275024900,
+        valor2026: 7974393600,
+        deltaAbsoluto: 699368700,
+        deltaNominalPct: 9.6133,
+        tendencia: 'CRECIMIENTO',
+        driver: 'Nuevas cohortes en gerencia de proyectos, ingeniería ambiental y vial.'
+      },
+      {
+        codigo: '11',
+        facultad: 'Estudios Tecnológicos y a Distancia (FESAD)',
+        valor2025: 5008000000,
+        valor2026: 5578200000,
+        deltaAbsoluto: 570200000,
+        deltaNominalPct: 11.3858,
+        tendencia: 'CRECIMIENTO',
+        driver: 'Modalidad virtual y a distancia con gran acogida en municipios y cobertura territorial.'
+      },
+      {
+        codigo: '08',
+        facultad: 'Ciencias Agropecuarias',
+        valor2025: 1792600000,
+        valor2026: 2184990000,
+        deltaAbsoluto: 392390000,
+        deltaNominalPct: 21.8894,
+        tendencia: 'CRECIMIENTO',
+        driver: 'Maestrías en desarrollo rural y sanidad vegetal vinculadas al sector productivo.'
+      },
+      {
+        codigo: '05',
+        facultad: 'Ciencias Básicas',
+        valor2025: 1289800000,
+        valor2026: 1481620000,
+        deltaAbsoluto: 191820000,
+        deltaNominalPct: 14.8721,
+        tendencia: 'CRECIMIENTO',
+        driver: 'Consolidación de investigación en ciencias biológicas y químicas.'
+      },
+      {
+        codigo: '06',
+        facultad: 'Ciencias Económicas, Administrativas y Contables',
+        valor2025: 6070100000,
+        valor2026: 5347970000,
+        deltaAbsoluto: -722130000,
+        deltaNominalPct: -11.8965,
+        tendencia: 'CONTRACCION',
+        driver: 'Fuerte competencia de posgrados virtuales privados y necesidad de renovación de planes.'
+      },
+      {
+        codigo: '12',
+        facultad: 'Seccional Duitama',
+        valor2025: 4313560000,
+        valor2026: 3712010000,
+        deltaAbsoluto: -601550000,
+        deltaNominalPct: -13.9456,
+        tendencia: 'CONTRACCION',
+        driver: 'Cierre temporal de ciclos en especializaciones de administración y mercadeo.'
+      },
+      {
+        codigo: '13',
+        facultad: 'Seccional Sogamoso',
+        valor2025: 5818030000,
+        valor2026: 5259150000,
+        deltaAbsoluto: -558880000,
+        deltaNominalPct: -9.6060,
+        tendencia: 'CONTRACCION',
+        driver: 'Menor demanda en especializaciones minero-industriales en la provincia de Sugamuxi.'
+      },
+      {
+        codigo: '07',
+        facultad: 'Ciencias de la Salud',
+        valor2025: 2603100000,
+        valor2026: 2260480000,
+        deltaAbsoluto: -342620000,
+        deltaNominalPct: -13.1619,
+        tendencia: 'CONTRACCION',
+        driver: 'Cupos limitados en convenios docencia-servicio en campos clínicos hospitalarios.'
+      },
+      {
+        codigo: '10',
+        facultad: 'Derecho y Ciencias Sociales',
+        valor2025: 647210000,
+        valor2026: 377880000,
+        deltaAbsoluto: -269330000,
+        deltaNominalPct: -41.6140,
+        tendencia: 'CONTRACCION',
+        driver: 'Transición curricular y ajuste de tarifas en especializaciones jurídicas.'
+      },
+      {
+        codigo: '14',
+        facultad: 'Seccional Chiquinquirá',
+        valor2025: 309851990,
+        valor2026: 209851990,
+        deltaAbsoluto: -100000000,
+        deltaNominalPct: -32.2735,
+        tendencia: 'CONTRACCION',
+        driver: 'Baja densidad de matrícula en la provincia de Occidente.'
+      }
+    ],
+    explicacionIncrementosEstrategica: [
+      '1. Efecto Deflactor y Erosión Real: Aunque el valor nominal aumentó en +$34.395.844 COP (+0,08%), al descontar la inflación de referencia del 5,20%, el ingreso de posgrados experimenta una contracción real del -4,87%, perdiendo capacidad adquisitiva.',
+      '2. Fuerte Concentración del Crecimiento: Cinco facultades generaron un incremento positivo combinado de +$2.628,91 M (Educación +$775 M, Ingeniería +$699 M, FESAD +$570 M, Agropecuarias +$392 M, Básicas +$191 M). Sin embargo, este impulso fue contrarrestado por caídas acumuladas de -$2.594,51 M en Económicas, Seccionales Duitama/Sogamoso y Salud.',
+      '3. Reorientación Hacia Modalidades Virtuales y Territoriales: La FESAD creció un +11,39%, demostrando que la demanda estudiantil de posgrados migró significativamente hacia plataformas híbridas y educación a distancia sin desplazamiento físico continuo.',
+      '4. Señal de Riesgo en Inscripciones: La contracción del -23,88% en el rubro de inscripciones exige una estrategia inmediata de mercadeo digital, homologaciones entre especializaciones y maestrías, y modernización de registros calificados.'
+    ]
+  };
+
+  // ANALISIS DE INVERSION Y JUSTIFICACION FRENTE A LA NORMA
+  const analisisInversionNorma: AnalisisInversionNorma = {
+    total2025: 16221467876.0,
+    total2026: 17641620462.0,
+    deltaAbsoluto: 1420152586.0,
+    deltaNominalPct: 8.7548,
+    deltaRealPct: ((1 + 0.087548) / (1 + ipcRate) - 1) * 100,
+    participacionTotal2025: 3.7495,
+    participacionTotal2026: 3.6057,
+    deltaPP: -0.1438,
+    fuentesInversion: [
+      {
+        codigoRecurso: '16.0',
+        recurso: 'Aportes Inversión Nación (Art. 87 Ley 30/92)',
+        valor2025: 7403277000,
+        valor2026: 7728716186,
+        deltaAbsoluto: 325439186,
+        deltaNominalPct: 4.3959,
+        participacionInversion: 43.8096,
+        baseNormativa: 'Artículo 87 de la Ley 30 de 1992 y Documento Conpes 4040',
+        destinacionEspecifica: 'Proyectos de mejoramiento de la calidad académica, infraestructura y fomento de la investigación viabilizados en BPIN.'
+      },
+      {
+        codigoRecurso: '12',
+        recurso: 'Estampilla Pro-UNAL y Demás Univ. Estatales',
+        valor2025: 4782165000,
+        valor2026: 5706461976,
+        deltaAbsoluto: 924296976,
+        deltaNominalPct: 19.3280,
+        participacionInversion: 32.3466,
+        baseNormativa: 'Ley 1697 de 2013 y Decreto Reglamentario 1050 de 2014',
+        destinacionEspecifica: 'Construcción, adecuación, mantenimiento de planta física, redes tecnológicas y adquisición de equipos de laboratorios.'
+      },
+      {
+        codigoRecurso: '40',
+        recurso: 'Estampilla Pro-UPTC',
+        valor2025: 4036025876,
+        valor2026: 4206442300,
+        deltaAbsoluto: 170416424,
+        deltaNominalPct: 4.2224,
+        participacionInversion: 23.8438,
+        baseNormativa: 'Ley 64 de 1988 y Ordenanza Departamental de Boyacá',
+        destinacionEspecifica: 'Obras de infraestructura, dotación y modernización tecnológica en las sedes Tunja, Duitama, Sogamoso y Chiquinquirá.'
+      }
+    ],
+    sustentoNormativo: [
+      {
+        norma: 'Decreto 111 de 1996 (Estatuto Orgánico del Presupuesto)',
+        articuloOSeccion: 'Artículos 12, 16 y 18',
+        principioOBloque: 'Principio de Especialización y Prohibición de Unidad de Caja',
+        mandatoPresupuestal: 'Las apropiaciones deben destinarse exclusivamente al fin previsto en el presupuesto. Los recursos con destinación específica no pueden conmutarse en la caja general ni emplearse para gastos de funcionamiento o pago de nómina.',
+        aplicacionUPTC: 'Los $17.641 M de inversión no pueden destinarse a cubrir salarios de docentes o administrativos; deben ejecutarse estrictamente mediante proyectos de inversión BPIN con códigos de gasto de inversión.'
+      },
+      {
+        norma: 'Ley 30 de 1992 (Estatuto de Educación Superior)',
+        articuloOSeccion: 'Artículos 86 y 87',
+        principioOBloque: 'Diferenciación entre Base Salarial e Inversión y Calidad',
+        mandatoPresupuestal: 'El Art. 86 financia los gastos ordinarios e incrementos salariales (R10.0). El Art. 87 otorga transferencias adicionales e independientes para inversión, infraestructura y estímulo a la calidad académica.',
+        aplicacionUPTC: 'UPTC programa el rubro 16.0 ($7.728,72 M) en inversión, cumpliendo rigurosamente la separación exigida entre gasto corriente y desarrollo de capital.'
+      },
+      {
+        norma: 'Ley 1697 de 2013',
+        articuloOSeccion: 'Artículos 1, 2 y 5',
+        principioOBloque: 'Contribución Parafiscal para Infraestructura Universitaria',
+        mandatoPresupuestal: 'Crea la Estampilla Pro-UNAL y 32 Universidades Estatales con destinación exclusiva a construcción, adecuación, adquisición de tecnología e infraestructura.',
+        aplicacionUPTC: 'Genera $5.706,46 M en el Recurso 12, que financian el 32,35% de la inversión física universitaria de forma blindada frente a la operación cotidiana.'
+      },
+      {
+        norma: 'Ley 64 de 1988',
+        articuloOSeccion: 'Artículos 1 y siguientes',
+        principioOBloque: 'Renta Departamental Afectada a la UPTC',
+        mandatoPresupuestal: 'Autoriza a la Asamblea de Boyacá la emisión de la Estampilla Pro-UPTC con destinación específica al desarrollo, ampliación y mantenimiento institucional.',
+        aplicacionUPTC: 'Garantiza $4.206,44 M en el Recurso 40 para modernización institucional y sostenimiento de los campus en el departamento.'
+      }
+    ],
+    justificacionTecnicaParticipacion: [
+      {
+        titulo: 'Principio de Prudencia en el Presupuesto Inicial (3,61%)',
+        argumento: 'La UPTC adopta una técnica presupuestal prudente y conservadora en la formulación del presupuesto inicial. Únicamente se aforan las rentas de inversión 100% ciertas, transferidas con acto administrativo del MEN o proyecciones mínimas de recaudación de estampillas.',
+        soporteNormativo: 'Decreto 111 de 1996, Art. 12 (Principio de Planificación y Legalidad)'
+      },
+      {
+        titulo: 'Incorporación de Recursos del Balance en el Primer Trimestre',
+        argumento: 'El presupuesto de inversión se expande significativamente durante la vigencia mediante adiciones presupuestales de Recursos del Balance (superávit no comprometido de estampillas y convenios de la vigencia previa) aprobadas por el Consejo Superior Universitario (CSU).',
+        soporteNormativo: 'Estatuto Presupuestal UPTC y Decreto 111 de 1996, Art. 31'
+      },
+      {
+        titulo: 'Sistema General de Regalías (SGR - R15) y Convocatorias CTeI',
+        argumento: 'Los proyectos de alta envergadura financiados con regalías (SGR) inician en $0 COP porque sus desembolsos están condicionados a la aprobación de los OCAD y convocatorias MinCiencias. Al ser aprobados, se adicionan al presupuesto de inversión, elevando la participación final ejecutada al 7%–10%.',
+        soporteNormativo: 'Ley 2056 de 2020 (Régimen del Sistema General de Regalías)'
+      }
+    ]
+  };
   return {
     total2025,
     total2026,
@@ -1107,7 +1912,11 @@ export function buildPresupuestoComparativo(
     hhi2025,
     hhi2026,
     top10Concentracion2025,
-    top10Concentracion2026
+    top10Concentracion2026,
+    deltasComparativos,
+    analisisCPS,
+    analisisPosgrados,
+    analisisInversionNorma
   };
 }
 
@@ -1132,6 +1941,34 @@ export function exportComparativoToCSV(rows: ComparisonRow[], filename = 'compar
 
   const csv = Papa.unparse(exportData, { delimiter: ';' });
   const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+}
+
+export function exportDeltasToCSV(deltas: DeltaComparativoItem[], filename = 'deltas_comparativos_2025_2026_uptc.csv') {
+  const exportData = deltas.map(d => ({
+    'Categoría': d.categoria,
+    'Código': d.codigo || '',
+    'Concepto': d.concepto,
+    'Presupuesto 2025': d.base2025,
+    'Presupuesto 2026': d.base2026,
+    'Delta Absoluto': d.deltaAbsoluto,
+    'Delta Nominal %': d.deltaNominalPct,
+    'Delta Real % (IPC)': d.deltaRealPct,
+    'Part. 2025 %': d.part2025,
+    'Part. 2026 %': d.part2026,
+    'Cambio pp': d.deltaPP,
+    'Estado': d.estado,
+    'Diagnóstico Técnico': d.diagnosticoTecnico
+  }));
+
+  const csv = Papa.unparse(exportData, { delimiter: ';' });
+  const blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -1227,6 +2064,65 @@ export function exportComparativoToExcel(result: PresupuestoComparativoResult, f
   }));
   const wsIndicadores = XLSX.utils.json_to_sheet(wsIndicadoresData);
   XLSX.utils.book_append_sheet(wb, wsIndicadores, 'Indicadores Financieros');
+
+  // Hoja: Deltas Comparativos
+  const wsDeltasData = result.deltasComparativos.map(d => ({
+    'Categoría': d.categoria,
+    'Código': d.codigo || '',
+    'Concepto': d.concepto,
+    'Presupuesto 2025': d.base2025,
+    'Presupuesto 2026': d.base2026,
+    'Delta Absoluto': d.deltaAbsoluto,
+    'Delta Nominal %': d.deltaNominalPct / 100,
+    'Delta Real % (IPC)': d.deltaRealPct / 100,
+    'Part. 2025 %': d.part2025 / 100,
+    'Part. 2026 %': d.part2026 / 100,
+    'Cambio pp': d.deltaPP / 100,
+    'Estado': d.estado,
+    'Diagnóstico Técnico': d.diagnosticoTecnico
+  }));
+  const wsDeltas = XLSX.utils.json_to_sheet(wsDeltasData);
+  XLSX.utils.book_append_sheet(wb, wsDeltas, 'Deltas Comparativos');
+
+  // Hoja: CPS y Apoyo a Gestión
+  const wsCPSData = result.analisisCPS.fuentesFinanciacion.map(c => ({
+    'Recurso': c.recurso,
+    'Nombre de la Fuente': c.nombreRecurso,
+    'Valor Comprometido (COP)': c.montoCOP,
+    'Valor en Millones (COP M)': c.montoM,
+    'Participación %': c.participacionPct / 100,
+    'Impacto y Dinámica 2026': c.impacto2026
+  }));
+  const wsCPS = XLSX.utils.json_to_sheet(wsCPSData);
+  XLSX.utils.book_append_sheet(wb, wsCPS, 'CPS y Apoyo a Gestión');
+
+  // Hoja: Ingresos Posgrados
+  const wsPosgradosData = result.analisisPosgrados.conceptosIngreso.map(p => ({
+    'Concepto de Ingreso': p.concepto,
+    'Presupuesto 2025': p.valor2025,
+    'Presupuesto 2026': p.valor2026,
+    'Delta Absoluto': p.deltaAbsoluto,
+    'Delta Nominal %': p.deltaNominalPct / 100,
+    'Part. 2026 %': p.participacion2026 / 100,
+    'Análisis Estratégico': p.analisis
+  }));
+  const wsPosgrados = XLSX.utils.json_to_sheet(wsPosgradosData);
+  XLSX.utils.book_append_sheet(wb, wsPosgrados, 'Ingresos Posgrados');
+
+  // Hoja: Inversión y Marco Normativo
+  const wsInversionData = result.analisisInversionNorma.fuentesInversion.map(inv => ({
+    'Código Recurso': inv.codigoRecurso,
+    'Nombre Fuente': inv.recurso,
+    'Presupuesto 2025': inv.valor2025,
+    'Presupuesto 2026': inv.valor2026,
+    'Delta Absoluto': inv.deltaAbsoluto,
+    'Delta Nominal %': inv.deltaNominalPct / 100,
+    'Part. Inversión %': inv.participacionInversion / 100,
+    'Base Normativa Legal': inv.baseNormativa,
+    'Destinación Específica': inv.destinacionEspecifica
+  }));
+  const wsInversion = XLSX.utils.json_to_sheet(wsInversionData);
+  XLSX.utils.book_append_sheet(wb, wsInversion, 'Inversión y Marco Legal');
 
   XLSX.writeFile(wb, filename);
 }

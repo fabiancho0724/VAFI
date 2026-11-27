@@ -58,6 +58,11 @@ import {
   RubroAggregatedComparison,
   UnidadComparison,
   PresupuestoComparativoResult,
+  DeltaComparativoItem,
+  AnalisisCPS,
+  AnalisisPosgrados,
+  AnalisisInversionNorma,
+  exportDeltasToCSV,
   loadDefaultData,
   buildPresupuestoComparativo,
   parsePresupuestoCSV,
@@ -85,11 +90,12 @@ export function PresupuestoComparativoScreen({ onNavigate }: PresupuestoComparat
   const [data2026, setData2026] = useState<PresupuestoItem[]>(defaultData.data2026);
   const [ipcRate, setIpcRate] = useState<number>(0.052);
   const [activeTab, setActiveTab] = useState<
-    'resumen' | 'recursos' | 'rubros' | 'componentes' | 'indicadores' | 'transformaciones' | 'informe'
+    'resumen' | 'recursos' | 'rubros' | 'componentes' | 'indicadores' | 'transformaciones' | 'informe' | 'deltas'
   >('informe'); // Default to informe as requested by user
 
   // Modo de visualización del informe: fondo blanco ejecutivo vs oscuro
   const [reportTheme, setReportTheme] = useState<'blanco' | 'oscuro'>('blanco');
+  const [deltaCategoryFilter, setDeltaCategoryFilter] = useState<'TODOS' | 'MACRO' | 'GRUPO_RECURSO' | 'RUBRO_ESTRATEGICO'>('TODOS');
 
   const [rubroSubFilter, setRubroSubFilter] = useState<
     'todos' | 'top_inc_abs' | 'top_inc_pct' | 'top_red_abs' | 'top_red_pct' | 'nuevos' | 'extintos' | 'estables'
@@ -512,6 +518,18 @@ export function PresupuestoComparativoScreen({ onNavigate }: PresupuestoComparat
           <AlertTriangle size={15} />
           6. Transformaciones & Alertas VAFI
         </button>
+
+        <button
+          onClick={() => setActiveTab('deltas')}
+          className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
+            activeTab === 'deltas'
+              ? 'bg-amber-500 text-black shadow-lg font-bold shadow-amber-500/20'
+              : 'text-slate-400 hover:text-white hover:bg-white/5'
+          }`}
+        >
+          <Scale size={15} />
+          7. Deltas, CPS, Posgrados & Inversión
+        </button>
       </div>
 
       {/* PESTAÑA: INFORME EJECUTIVO OFICIAL (CON FONDO BLANCO Y MODO EJECUTIVO CON GRÁFICAS) */}
@@ -672,75 +690,251 @@ export function PresupuestoComparativoScreen({ onNavigate }: PresupuestoComparat
               </p>
             </div>
 
-            {/* SECCIÓN 2: CUADRO SÍNTESIS MACROPRESUPUESTAL Y GRÁFICAS */}
-            <div className="space-y-4 report-section">
-              <h3 className="text-base font-bold text-slate-900 uppercase tracking-wider flex items-center gap-2 border-b border-slate-200 pb-2">
-                <span className="w-2.5 h-2.5 rounded-full bg-amber-500" />
-                2. Síntesis Macropresupuestal y Estructura del Gasto
-              </h3>
+            {/* SECCIÓN 2: CUADRO SÍNTESIS MACROPRESUPUESTAL, DELTAS Y CONTRATACIÓN CPS */}
+            <div className="space-y-6 report-section">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 pb-2">
+                <h3 className="text-base font-bold text-slate-900 uppercase tracking-wider flex items-center gap-2">
+                  <span className="w-2.5 h-2.5 rounded-full bg-amber-500" />
+                  2.A. Matriz Maestra de Deltas Comparativos Frente al Año Anterior (2025 vs 2026)
+                </h3>
+                <button
+                  onClick={() => exportDeltasToCSV(result.deltasComparativos)}
+                  className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-amber-500/10 hover:bg-amber-500/20 text-amber-800 border border-amber-500/30 transition-all flex items-center gap-1.5 cursor-pointer shadow-sm w-fit print:hidden"
+                  title="Descargar tabla de deltas comparativos en formato CSV"
+                >
+                  <Download size={13} />
+                  Exportar Deltas (.csv)
+                </button>
+              </div>
 
-              {/* TABLA MACRO EN FONDO CLARO */}
-              <div className="overflow-x-auto rounded-xl border border-slate-200 shadow-sm">
+              <p className="text-xs text-slate-600 leading-relaxed text-justify">
+                La siguiente matriz presenta la variación absoluta (<strong>COP</strong>), variación nominal (<strong>%</strong>),
+                variación real neta deflactada con el IPC de referencia del <strong>{(ipcRate * 100).toFixed(2)}%</strong> y el cambio en puntos de participación (<strong>pp</strong>)
+                entre los presupuestos iniciales aprobados para las vigencias 2025 y 2026, clasificados por componentes macroeconómicos, macrofuentes y subfuentes de impacto estratégico.
+              </p>
+
+              {/* TABLA MAESTRA DE DELTAS COMPARATIVOS */}
+              <div className="overflow-x-auto rounded-2xl border border-slate-200 shadow-sm">
                 <table className="w-full text-left text-xs border-collapse">
                   <thead>
-                    <tr className="bg-slate-100 text-slate-800 font-semibold border-b border-slate-200">
-                      <th className="py-2.5 px-3">Componente Presupuestal</th>
+                    <tr className="bg-slate-100 text-slate-800 font-semibold border-b border-slate-200 text-[11px]">
+                      <th className="py-2.5 px-3">Componente / Concepto</th>
+                      <th className="py-2.5 px-2 text-center">Cód.</th>
                       <th className="py-2.5 px-3 text-right">Inicial 2025 (COP)</th>
                       <th className="py-2.5 px-3 text-right">Inicial 2026 (COP)</th>
-                      <th className="py-2.5 px-3 text-right">Variación Absoluta</th>
-                      <th className="py-2.5 px-3 text-right">Var %</th>
-                      <th className="py-2.5 px-3 text-right">Part. 2025</th>
-                      <th className="py-2.5 px-3 text-right">Part. 2026</th>
+                      <th className="py-2.5 px-3 text-right">Δ Absoluto (COP)</th>
+                      <th className="py-2.5 px-2.5 text-right">Δ% Nom.</th>
+                      <th className="py-2.5 px-2.5 text-right">Δ% Real</th>
+                      <th className="py-2.5 px-2 text-right">Part. 25</th>
+                      <th className="py-2.5 px-2 text-right">Part. 26</th>
+                      <th className="py-2.5 px-2 text-right">Δ pp</th>
+                      <th className="py-2.5 px-3 text-center">Diagnóstico Técnico</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-200 font-mono">
-                    <tr className="bg-amber-50/60 font-bold">
-                      <td className="py-2.5 px-3 text-amber-900 font-sans">Presupuesto Inicial Total</td>
-                      <td className="py-2.5 px-3 text-right">{formatCOP(result.total2025)}</td>
-                      <td className="py-2.5 px-3 text-right text-amber-700">{formatCOP(result.total2026)}</td>
-                      <td className="py-2.5 px-3 text-right text-emerald-700">+{formatCOP(result.difAbsolutaTotal)}</td>
-                      <td className="py-2.5 px-3 text-right text-emerald-700 font-black">+13.09%</td>
-                      <td className="py-2.5 px-3 text-right text-slate-600">100.00%</td>
-                      <td className="py-2.5 px-3 text-right text-slate-800">100.00%</td>
-                    </tr>
-                    <tr>
-                      <td className="py-2.5 px-3 text-slate-700 font-sans">1.1 Ingresos Corrientes</td>
-                      <td className="py-2.5 px-3 text-right">{formatCOP(430957885160)}</td>
-                      <td className="py-2.5 px-3 text-right">{formatCOP(487113453890)}</td>
-                      <td className="py-2.5 px-3 text-right text-emerald-700">+{formatCOP(56155568730)}</td>
-                      <td className="py-2.5 px-3 text-right text-emerald-700">+13.03%</td>
-                      <td className="py-2.5 px-3 text-right text-slate-600">99.61%</td>
-                      <td className="py-2.5 px-3 text-right text-slate-800">99.56%</td>
-                    </tr>
-                    <tr>
-                      <td className="py-2.5 px-3 text-slate-700 font-sans">1.2 Recursos de Capital</td>
-                      <td className="py-2.5 px-3 text-right">{formatCOP(1671094633)}</td>
-                      <td className="py-2.5 px-3 text-right">{formatCOP(2153472035)}</td>
-                      <td className="py-2.5 px-3 text-right text-emerald-700">+{formatCOP(482377402)}</td>
-                      <td className="py-2.5 px-3 text-right text-emerald-700">+28.87%</td>
-                      <td className="py-2.5 px-3 text-right text-slate-600">0.39%</td>
-                      <td className="py-2.5 px-3 text-right text-slate-800">0.44%</td>
-                    </tr>
-                    <tr className="bg-slate-50">
-                      <td className="py-2.5 px-3 text-slate-800 font-sans font-semibold">Apropiaciones de Funcionamiento</td>
-                      <td className="py-2.5 px-3 text-right">{formatCOP(result.funcionamientoVsInversion.funcionamiento2025)}</td>
-                      <td className="py-2.5 px-3 text-right">{formatCOP(result.funcionamientoVsInversion.funcionamiento2026)}</td>
-                      <td className="py-2.5 px-3 text-right text-emerald-700">+{formatCOP(result.funcionamientoVsInversion.difFuncionamiento)}</td>
-                      <td className="py-2.5 px-3 text-right text-emerald-700">+13.26%</td>
-                      <td className="py-2.5 px-3 text-right text-slate-600">96.25%</td>
-                      <td className="py-2.5 px-3 text-right text-slate-800 font-bold">96.39%</td>
-                    </tr>
-                    <tr className="bg-slate-50">
-                      <td className="py-2.5 px-3 text-slate-800 font-sans font-semibold">Apropiaciones de Inversión</td>
-                      <td className="py-2.5 px-3 text-right">{formatCOP(result.funcionamientoVsInversion.inversion2025)}</td>
-                      <td className="py-2.5 px-3 text-right">{formatCOP(result.funcionamientoVsInversion.inversion2026)}</td>
-                      <td className="py-2.5 px-3 text-right text-emerald-700">+{formatCOP(result.funcionamientoVsInversion.difInversion)}</td>
-                      <td className="py-2.5 px-3 text-right text-emerald-700">+8.75%</td>
-                      <td className="py-2.5 px-3 text-right text-slate-600">3.75%</td>
-                      <td className="py-2.5 px-3 text-right text-slate-800 font-bold">3.61%</td>
-                    </tr>
+                  <tbody className="divide-y divide-slate-200 font-mono text-[11px]">
+                    {result.deltasComparativos.map((item, idx) => {
+                      const isMacro = item.categoria === 'MACRO';
+                      const isTotal = item.id === 'macro-total';
+                      const isPositivo = item.deltaAbsoluto >= 0;
+                      const isRealPos = item.deltaRealPct >= 0;
+
+                      return (
+                        <tr
+                          key={item.id}
+                          className={`${
+                            isTotal
+                              ? 'bg-amber-100/70 font-black text-amber-950'
+                              : isMacro
+                              ? 'bg-slate-50 font-bold text-slate-900'
+                              : idx % 2 === 0
+                              ? 'bg-white'
+                              : 'bg-slate-50/50'
+                          } hover:bg-amber-50/40 transition-colors`}
+                        >
+                          <td className="py-2.5 px-3 font-sans font-medium text-slate-800">
+                            <div className="flex items-center gap-1.5">
+                              {isTotal && <span className="w-2 h-2 rounded-full bg-amber-600 shrink-0" />}
+                              <span className={isTotal ? 'font-black text-amber-950 text-xs' : ''}>{item.concepto}</span>
+                            </div>
+                          </td>
+                          <td className="py-2.5 px-2 text-center text-slate-500 font-semibold">
+                            {item.codigo || '-'}
+                          </td>
+                          <td className="py-2.5 px-3 text-right text-slate-700">
+                            {formatCOP(item.base2025)}
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-bold text-slate-900">
+                            {formatCOP(item.base2026)}
+                          </td>
+                          <td className={`py-2.5 px-3 text-right font-bold ${isPositivo ? 'text-emerald-700' : 'text-rose-700'}`}>
+                            {isPositivo ? '+' : ''}{formatCOP(item.deltaAbsoluto)}
+                          </td>
+                          <td className={`py-2.5 px-2.5 text-right font-bold ${isPositivo ? 'text-emerald-700' : 'text-rose-700'}`}>
+                            {isPositivo ? '+' : ''}{item.deltaNominalPct.toFixed(2)}%
+                          </td>
+                          <td className={`py-2.5 px-2.5 text-right font-bold ${isRealPos ? 'text-emerald-800 bg-emerald-50/80 rounded px-1' : 'text-rose-800 bg-rose-50/80 rounded px-1'}`}>
+                            {isRealPos ? '+' : ''}{item.deltaRealPct.toFixed(2)}%
+                          </td>
+                          <td className="py-2.5 px-2 text-right text-slate-600">
+                            {item.part2025.toFixed(2)}%
+                          </td>
+                          <td className="py-2.5 px-2 text-right text-slate-900 font-bold">
+                            {item.part2026.toFixed(2)}%
+                          </td>
+                          <td className={`py-2.5 px-2 text-right font-bold ${item.deltaPP >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
+                            {item.deltaPP >= 0 ? '+' : ''}{item.deltaPP.toFixed(2)}
+                          </td>
+                          <td className="py-2.5 px-3 font-sans text-[10px] text-slate-600 leading-tight max-w-xs">
+                            <div className="flex items-start gap-1">
+                              <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold shrink-0 uppercase ${
+                                item.estado === 'EXPANSION_FUERTE'
+                                  ? 'bg-emerald-100 text-emerald-800'
+                                  : item.estado === 'EXPANSION_MODERADA'
+                                  ? 'bg-blue-100 text-blue-800'
+                                  : item.estado === 'ESTABLE'
+                                  ? 'bg-slate-200 text-slate-800'
+                                  : item.estado === 'ALERTA'
+                                  ? 'bg-amber-100 text-amber-900 font-black'
+                                  : 'bg-rose-100 text-rose-800'
+                              }`}>
+                                {item.estado}
+                              </span>
+                              <span>{item.diagnosticoTecnico}</span>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
+              </div>
+
+              {/* SUBSECCIÓN 2.B: CPS - VALOR, FINANCIACIÓN Y RÉGIMEN JURÍDICO */}
+              <div className="p-6 rounded-3xl bg-slate-50 border border-slate-200 space-y-5 shadow-sm mt-6">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 pb-3">
+                  <div className="space-y-1">
+                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-purple-100 text-purple-800 border border-purple-200 inline-block">
+                      Auditoría de Gasto de Personal & Servicios
+                    </span>
+                    <h4 className="text-base font-bold text-slate-900 uppercase tracking-tight flex items-center gap-2">
+                      <FileSpreadsheet size={18} className="text-purple-600" />
+                      2.B. Contratos de Prestación de Servicios (CPS): Valor Presupuestal, Financiación y Régimen Jurídico
+                    </h4>
+                  </div>
+                  <div className="text-right">
+                    <span className="text-[11px] text-slate-500 font-medium block">Compromiso Histórico Consolidado:</span>
+                    <span className="text-lg font-black text-purple-900 font-mono">
+                      $ 64.541.524.778,88 COP
+                    </span>
+                    <span className="text-[10px] text-slate-500 block font-semibold">($ 64.541,52 Millones)</span>
+                  </div>
+                </div>
+
+                {/* TARJETAS EJECUTIVAS CPS */}
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
+                  <div className="p-3.5 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-1 text-center">
+                    <span className="text-[10px] font-bold text-slate-500 uppercase">Total Ejecutado CPS</span>
+                    <div className="text-sm font-black text-slate-900 font-mono">$ 64.541,52 M</div>
+                    <p className="text-[10px] text-purple-700 font-semibold">740 registros auditados</p>
+                  </div>
+
+                  <div className="p-3.5 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-1 text-center">
+                    <span className="text-[10px] font-bold text-slate-500 uppercase">Rubro Catálogo</span>
+                    <div className="text-sm font-black text-slate-900 font-mono">2.1.2.02.02</div>
+                    <p className="text-[10px] text-slate-600">Servicios a las empresas</p>
+                  </div>
+
+                  <div className="p-3.5 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-1 text-center">
+                    <span className="text-[10px] font-bold text-slate-500 uppercase">Fuente Principal CPS</span>
+                    <div className="text-sm font-black text-blue-700 font-mono">R33 Convenios</div>
+                    <p className="text-[10px] text-blue-700 font-semibold">$ 24.833,99 M (38,48%)</p>
+                  </div>
+
+                  <div className="p-3.5 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-1 text-center">
+                    <span className="text-[10px] font-bold text-slate-500 uppercase">Apoyo Misional Nación</span>
+                    <div className="text-sm font-black text-emerald-700 font-mono">R10.0 Funcionamiento</div>
+                    <p className="text-[10px] text-emerald-700 font-semibold">$ 13.052,16 M (20,22%)</p>
+                  </div>
+                </div>
+
+                {/* TABLA DE FUENTES FINANCIADORAS DE CPS */}
+                <div className="space-y-2">
+                  <h5 className="text-xs font-bold text-slate-800 uppercase tracking-wider">
+                    Distribución del Gasto en CPS por Fuente de Financiación
+                  </h5>
+                  <div className="overflow-x-auto rounded-xl border border-slate-200 shadow-sm">
+                    <table className="w-full text-left text-xs border-collapse">
+                      <thead>
+                        <tr className="bg-slate-100 text-slate-800 font-semibold border-b border-slate-200 text-[11px]">
+                          <th className="py-2 px-3 text-center">Recurso</th>
+                          <th className="py-2 px-3">Denominación de la Fuente</th>
+                          <th className="py-2 px-3 text-right">Compromiso Total (COP)</th>
+                          <th className="py-2 px-3 text-right">Millones (M)</th>
+                          <th className="py-2 px-3 text-right">Part. %</th>
+                          <th className="py-2 px-3">Impacto Presupuestal y Dinámica 2026</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-200 font-mono text-[11px]">
+                        {result.analisisCPS.fuentesFinanciacion.map((f, i) => (
+                          <tr key={i} className={i % 2 === 0 ? 'bg-white' : 'bg-slate-50/60'}>
+                            <td className="py-2 px-3 text-center font-bold text-slate-700">{f.recurso}</td>
+                            <td className="py-2 px-3 font-sans font-medium text-slate-900">{f.nombreRecurso}</td>
+                            <td className="py-2 px-3 text-right text-slate-700">{formatCOP(f.montoCOP)}</td>
+                            <td className="py-2 px-3 text-right font-bold text-purple-900">${f.montoM.toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} M</td>
+                            <td className="py-2 px-3 text-right font-bold text-slate-800">{f.participacionPct.toFixed(2)}%</td>
+                            <td className="py-2 px-3 font-sans text-[11px] text-slate-600 leading-tight">{f.impacto2026}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                {/* IMPLICACIONES EN EL PRESUPUESTO 2026 Y DOCTRINA LEGAL */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 text-xs">
+                  <div className="p-4 rounded-2xl bg-white border border-slate-200 space-y-2.5 shadow-sm">
+                    <h5 className="text-xs font-bold text-slate-900 uppercase flex items-center gap-1.5">
+                      <AlertTriangle size={14} className="text-amber-600" />
+                      Impacto Directo del Presupuesto Inicial 2026 sobre CPS
+                    </h5>
+                    <div className="space-y-2">
+                      {result.analisisCPS.implicacionesPresupuesto2026.map((imp, idx) => (
+                        <div key={idx} className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
+                          <div className="flex items-center justify-between text-[11px]">
+                            <strong className="text-slate-900">{imp.titulo}</strong>
+                            {imp.montoAsociado && (
+                              <span className={`font-mono font-bold ${imp.tipo === 'positivo' ? 'text-emerald-700' : 'text-rose-700'}`}>
+                                {imp.montoAsociado}
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[11px] text-slate-600 leading-relaxed text-justify">{imp.descripcion}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="p-4 rounded-2xl bg-white border border-slate-200 space-y-2.5 shadow-sm">
+                    <h5 className="text-xs font-bold text-slate-900 uppercase flex items-center gap-1.5">
+                      <Scale size={14} className="text-blue-600" />
+                      Marco Normativo, Austeridad y Límites Jurisprudenciales
+                    </h5>
+                    <div className="space-y-2">
+                      {result.analisisCPS.marcoNormativoAusteridad.map((norm, idx) => (
+                        <div key={idx} className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1 text-[11px]">
+                          <div className="flex items-center justify-between">
+                            <strong className="text-blue-900">{norm.norma}</strong>
+                            <span className="text-[10px] font-semibold text-slate-500">{norm.entidad}</span>
+                          </div>
+                          <p className="text-slate-700 leading-snug">{norm.disposicion}</p>
+                          <div className="p-1.5 rounded bg-amber-50/80 border border-amber-200 text-[10px] text-amber-900 font-medium">
+                            <strong>Aplicación UPTC:</strong> {norm.impactoUPTC}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
               </div>
 
               {/* GRÁFICAS EJECUTIVAS INTEGRADAS (MODO FONDO BLANCO) */}
@@ -853,6 +1047,301 @@ export function PresupuestoComparativoScreen({ onNavigate }: PresupuestoComparat
                         <span className="font-medium text-slate-800 truncate max-w-xs">{item.concepto}</span>
                         <span className={`font-mono font-bold ${item.monto >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
                           {item.monto >= 0 ? '+' : ''}${item.monto.toLocaleString('es-CO', { minimumFractionDigits: 1 })} M
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {/* SUBSECCIÓN 3.B: EXPLICACIÓN TÉCNICA Y FINANCIERA DE INGRESOS DE POSGRADOS */}
+              <div className="p-6 rounded-3xl bg-slate-50 border border-slate-200 space-y-5 shadow-sm mt-6">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 pb-3">
+                  <div className="space-y-1">
+                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-emerald-100 text-emerald-800 border border-emerald-200 inline-block">
+                      Análisis de Sostenibilidad Académica
+                    </span>
+                    <h4 className="text-base font-bold text-slate-900 uppercase tracking-tight flex items-center gap-2">
+                      <GraduationCap size={18} className="text-emerald-600" />
+                      3.B. Explicación Detallada e Incrementos de los Ingresos de Posgrados
+                    </h4>
+                  </div>
+                  <div className="text-right">
+                    <span className="text-[11px] text-slate-500 font-medium block">Presupuesto Aprobado 2026:</span>
+                    <span className="text-lg font-black text-emerald-900 font-mono">
+                      {formatCOP(result.analisisPosgrados.total2026)}
+                    </span>
+                    <span className="text-[10px] text-slate-500 block font-semibold">
+                      (2025: {formatCOPM(result.analisisPosgrados.total2025)} • Δ: +{formatCOPM(result.analisisPosgrados.deltaAbsoluto)})
+                    </span>
+                  </div>
+                </div>
+
+                {/* KPI CARDS POSGRADOS */}
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
+                  <div className="p-3.5 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-1 text-center">
+                    <span className="text-[10px] font-bold text-slate-500 uppercase">Inicial 2025</span>
+                    <div className="text-sm font-black text-slate-900 font-mono">$ 45.437,66 M</div>
+                    <p className="text-[10px] text-slate-500">Línea base histórica</p>
+                  </div>
+
+                  <div className="p-3.5 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-1 text-center">
+                    <span className="text-[10px] font-bold text-slate-500 uppercase">Inicial 2026</span>
+                    <div className="text-sm font-black text-emerald-700 font-mono">$ 45.472,06 M</div>
+                    <p className="text-[10px] text-emerald-700 font-medium font-mono">+0.08% Nominal (+34.4 M)</p>
+                  </div>
+
+                  <div className="p-3.5 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-1 text-center">
+                    <span className="text-[10px] font-bold text-slate-500 uppercase">Crecimiento Real</span>
+                    <div className="text-sm font-black text-rose-700 font-mono">-4.87% Real</div>
+                    <p className="text-[10px] text-rose-700 font-semibold">Erosión frente al IPC 5,20%</p>
+                  </div>
+
+                  <div className="p-3.5 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-1 text-center">
+                    <span className="text-[10px] font-bold text-slate-500 uppercase">Peso en Presupuesto</span>
+                    <div className="text-sm font-black text-blue-700 font-mono">9.29%</div>
+                    <p className="text-[10px] text-slate-500">Cede 1.21 pp vs 2025 (10.50%)</p>
+                  </div>
+                </div>
+
+                {/* TABLA DE CONCEPTOS DE POSGRADOS */}
+                <div className="space-y-2">
+                  <h5 className="text-xs font-bold text-slate-800 uppercase tracking-wider">
+                    1. Comportamiento por Conceptos de Ingreso en Posgrados
+                  </h5>
+                  <div className="overflow-x-auto rounded-xl border border-slate-200 shadow-sm">
+                    <table className="w-full text-left text-xs border-collapse">
+                      <thead>
+                        <tr className="bg-slate-100 text-slate-800 font-semibold border-b border-slate-200 text-[11px]">
+                          <th className="py-2 px-3">Concepto de Ingreso</th>
+                          <th className="py-2 px-3 text-right">Inicial 2025 (COP)</th>
+                          <th className="py-2 px-3 text-right">Inicial 2026 (COP)</th>
+                          <th className="py-2 px-3 text-right">Δ Absoluto (COP)</th>
+                          <th className="py-2 px-3 text-right">Δ % Nom.</th>
+                          <th className="py-2 px-3 text-right">Part. 2026</th>
+                          <th className="py-2 px-3">Análisis Financiero y Diagnóstico</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-200 font-mono text-[11px]">
+                        {result.analisisPosgrados.conceptosIngreso.map((c, i) => (
+                          <tr key={i} className={i % 2 === 0 ? 'bg-white' : 'bg-slate-50/60'}>
+                            <td className="py-2.5 px-3 font-sans font-bold text-slate-900">{c.concepto}</td>
+                            <td className="py-2.5 px-3 text-right text-slate-700">{formatCOP(c.valor2025)}</td>
+                            <td className="py-2.5 px-3 text-right font-bold text-emerald-900">{formatCOP(c.valor2026)}</td>
+                            <td className={`py-2.5 px-3 text-right font-bold ${c.deltaAbsoluto >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
+                              {c.deltaAbsoluto >= 0 ? '+' : ''}{formatCOP(c.deltaAbsoluto)}
+                            </td>
+                            <td className={`py-2.5 px-3 text-right font-bold ${c.deltaNominalPct >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
+                              {c.deltaNominalPct >= 0 ? '+' : ''}{c.deltaNominalPct.toFixed(2)}%
+                            </td>
+                            <td className="py-2.5 px-3 text-right font-bold text-slate-800">{c.participacion2026.toFixed(2)}%</td>
+                            <td className="py-2.5 px-3 font-sans text-[11px] text-slate-600 leading-tight">{c.analisis}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                {/* TABLA DE DESGLOSE POR FACULTADES */}
+                <div className="space-y-2 pt-2">
+                  <h5 className="text-xs font-bold text-slate-800 uppercase tracking-wider">
+                    2. Desglose de Ingresos de Posgrados por Facultades y Sedes Seccionales
+                  </h5>
+                  <div className="overflow-x-auto rounded-xl border border-slate-200 shadow-sm">
+                    <table className="w-full text-left text-xs border-collapse">
+                      <thead>
+                        <tr className="bg-slate-100 text-slate-800 font-semibold border-b border-slate-200 text-[11px]">
+                          <th className="py-2 px-2.5 text-center">Cód.</th>
+                          <th className="py-2 px-3">Facultad / Unidad Académica</th>
+                          <th className="py-2 px-3 text-right">2025 (COP M)</th>
+                          <th className="py-2 px-3 text-right">2026 (COP M)</th>
+                          <th className="py-2 px-3 text-right">Δ Absoluto (COP M)</th>
+                          <th className="py-2 px-2.5 text-right">Δ % Nom.</th>
+                          <th className="py-2 px-2.5 text-center">Tendencia</th>
+                          <th className="py-2 px-3">Driver Principal de Desempeño</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-200 font-mono text-[11px]">
+                        {result.analisisPosgrados.desgloseFacultades.map((fac, i) => {
+                          const isUp = fac.tendencia === 'CRECIMIENTO';
+                          return (
+                            <tr key={i} className={isUp ? 'bg-emerald-50/40' : 'bg-white'}>
+                              <td className="py-2 px-2.5 text-center font-bold text-slate-600">{fac.codigo}</td>
+                              <td className="py-2 px-3 font-sans font-bold text-slate-900">{fac.facultad}</td>
+                              <td className="py-2 px-3 text-right text-slate-700">${(fac.valor2025 / 1e6).toLocaleString('es-CO', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} M</td>
+                              <td className="py-2 px-3 text-right font-bold text-slate-900">${(fac.valor2026 / 1e6).toLocaleString('es-CO', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} M</td>
+                              <td className={`py-2 px-3 text-right font-bold ${fac.deltaAbsoluto >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
+                                {fac.deltaAbsoluto >= 0 ? '+' : ''}${(fac.deltaAbsoluto / 1e6).toLocaleString('es-CO', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} M
+                              </td>
+                              <td className={`py-2 px-2.5 text-right font-bold ${fac.deltaNominalPct >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
+                                {fac.deltaNominalPct >= 0 ? '+' : ''}{fac.deltaNominalPct.toFixed(2)}%
+                              </td>
+                              <td className="py-2 px-2.5 text-center font-sans">
+                                <span className={`px-2 py-0.5 rounded text-[9px] font-bold ${isUp ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}`}>
+                                  {fac.tendencia}
+                                </span>
+                              </td>
+                              <td className="py-2 px-3 font-sans text-[11px] text-slate-600 leading-tight">{fac.driver}</td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                {/* SÍNTESIS ESTRATÉGICA DE POSGRADOS */}
+                <div className="p-4 rounded-2xl bg-white border border-slate-200 space-y-2 shadow-sm text-xs">
+                  <h5 className="text-xs font-bold text-slate-900 uppercase flex items-center gap-1.5">
+                    <Sparkles size={14} className="text-emerald-600" />
+                    Conclusiones de la Dirección Presupuestal sobre los Ingresos de Posgrados
+                  </h5>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1 text-[11px]">
+                    {result.analisisPosgrados.explicacionIncrementosEstrategica.map((parr, idx) => (
+                      <div key={idx} className="p-3 rounded-xl bg-slate-50 border border-slate-200 leading-relaxed text-slate-700 text-justify">
+                        {parr}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {/* SUBSECCIÓN 3.C: DISTRIBUCIÓN DE LA INVERSIÓN Y JUSTIFICACIÓN FRENTE A LA NORMA */}
+              <div className="p-6 rounded-3xl bg-slate-50 border border-slate-200 space-y-5 shadow-sm mt-6">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 pb-3">
+                  <div className="space-y-1">
+                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-blue-100 text-blue-800 border border-blue-200 inline-block">
+                      Marco Normativo & Estatuto Orgánico de Presupuesto
+                    </span>
+                    <h4 className="text-base font-bold text-slate-900 uppercase tracking-tight flex items-center gap-2">
+                      <Scale size={18} className="text-blue-600" />
+                      3.C. Distribución de la Inversión y Justificación Técnica Frente a la Norma
+                    </h4>
+                  </div>
+                  <div className="text-right">
+                    <span className="text-[11px] text-slate-500 font-medium block">Apropiación Inicial Inversión 2026:</span>
+                    <span className="text-lg font-black text-blue-900 font-mono">
+                      {formatCOP(result.analisisInversionNorma.total2026)}
+                    </span>
+                    <span className="text-[10px] text-slate-500 block font-semibold">
+                      (3,61% del total institucional • +8,75% Nominal • +3,37% Real)
+                    </span>
+                  </div>
+                </div>
+
+                {/* KPI CARDS INVERSIÓN */}
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
+                  <div className="p-3.5 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-1 text-center">
+                    <span className="text-[10px] font-bold text-slate-500 uppercase">Inversión 2025</span>
+                    <div className="text-sm font-black text-slate-900 font-mono">$ 16.221,47 M</div>
+                    <p className="text-[10px] text-slate-500">3,75% del Presupuesto Total</p>
+                  </div>
+
+                  <div className="p-3.5 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-1 text-center">
+                    <span className="text-[10px] font-bold text-slate-500 uppercase">Inversión 2026</span>
+                    <div className="text-sm font-black text-blue-700 font-mono">$ 17.641,62 M</div>
+                    <p className="text-[10px] text-blue-700 font-medium font-mono">+8,75% Nominal (+1.420 M)</p>
+                  </div>
+
+                  <div className="p-3.5 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-1 text-center">
+                    <span className="text-[10px] font-bold text-slate-500 uppercase">Crecimiento Real</span>
+                    <div className="text-sm font-black text-emerald-700 font-mono">+3.37% Real</div>
+                    <p className="text-[10px] text-emerald-700 font-semibold">Supera inflación (5,20%)</p>
+                  </div>
+
+                  <div className="p-3.5 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-1 text-center">
+                    <span className="text-[10px] font-bold text-slate-500 uppercase">Participación Inicial</span>
+                    <div className="text-sm font-black text-amber-700 font-mono">3.61%</div>
+                    <p className="text-[10px] text-slate-500">Cede 0,14 pp vs 2025</p>
+                  </div>
+                </div>
+
+                {/* TABLA DE FUENTES ESTATUTARIAS DE INVERSIÓN */}
+                <div className="space-y-2">
+                  <h5 className="text-xs font-bold text-slate-800 uppercase tracking-wider">
+                    1. Fuentes Estatutarias de Financiación de la Inversión (100% de la Apropiación Inicial)
+                  </h5>
+                  <div className="overflow-x-auto rounded-xl border border-slate-200 shadow-sm">
+                    <table className="w-full text-left text-xs border-collapse">
+                      <thead>
+                        <tr className="bg-slate-100 text-slate-800 font-semibold border-b border-slate-200 text-[11px]">
+                          <th className="py-2 px-2 text-center">Cód.</th>
+                          <th className="py-2 px-3">Fuente de Inversión</th>
+                          <th className="py-2 px-3 text-right">2025 (COP)</th>
+                          <th className="py-2 px-3 text-right">2026 (COP)</th>
+                          <th className="py-2 px-3 text-right">Δ Absoluto</th>
+                          <th className="py-2 px-2.5 text-right">Δ %</th>
+                          <th className="py-2 px-2.5 text-right">Part. Inv.</th>
+                          <th className="py-2 px-3">Soporte Normativo Legal</th>
+                          <th className="py-2 px-3">Destinación Específica por Ley</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-200 font-mono text-[11px]">
+                        {result.analisisInversionNorma.fuentesInversion.map((inv, i) => (
+                          <tr key={i} className={i % 2 === 0 ? 'bg-white' : 'bg-slate-50/60'}>
+                            <td className="py-2.5 px-2 text-center font-bold text-slate-700">{inv.codigoRecurso}</td>
+                            <td className="py-2.5 px-3 font-sans font-bold text-slate-900">{inv.recurso}</td>
+                            <td className="py-2.5 px-3 text-right text-slate-700">{formatCOP(inv.valor2025)}</td>
+                            <td className="py-2.5 px-3 text-right font-bold text-blue-900">{formatCOP(inv.valor2026)}</td>
+                            <td className="py-2.5 px-3 text-right text-emerald-700 font-bold">+{formatCOP(inv.deltaAbsoluto)}</td>
+                            <td className="py-2.5 px-2.5 text-right text-emerald-700 font-bold">+{inv.deltaNominalPct.toFixed(2)}%</td>
+                            <td className="py-2.5 px-2.5 text-right font-black text-slate-900">{inv.participacionInversion.toFixed(2)}%</td>
+                            <td className="py-2.5 px-3 font-sans text-[11px] text-blue-900 font-medium">{inv.baseNormativa}</td>
+                            <td className="py-2.5 px-3 font-sans text-[10px] text-slate-600 leading-tight">{inv.destinacionEspecifica}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                {/* MATRIZ DE SUSTENTO NORMATIVO LEGAL */}
+                <div className="space-y-2 pt-2">
+                  <h5 className="text-xs font-bold text-slate-800 uppercase tracking-wider">
+                    2. Marco Normativo Presupuestal: Obligatoriedad y Especialización del Gasto
+                  </h5>
+                  <div className="overflow-x-auto rounded-xl border border-slate-200 shadow-sm">
+                    <table className="w-full text-left text-xs border-collapse">
+                      <thead>
+                        <tr className="bg-slate-100 text-slate-800 font-semibold border-b border-slate-200 text-[11px]">
+                          <th className="py-2 px-3">Cuerpo Normativo</th>
+                          <th className="py-2 px-3">Artículos</th>
+                          <th className="py-2 px-3">Principio Presupuestal</th>
+                          <th className="py-2 px-4">Mandato Legal de la Norma</th>
+                          <th className="py-2 px-4">Aplicación Estricta en la UPTC</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-200 text-[11px]">
+                        {result.analisisInversionNorma.sustentoNormativo.map((norm, i) => (
+                          <tr key={i} className={i % 2 === 0 ? 'bg-white' : 'bg-slate-50/60'}>
+                            <td className="py-2.5 px-3 font-bold text-slate-900">{norm.norma}</td>
+                            <td className="py-2.5 px-3 font-mono font-semibold text-blue-900">{norm.articuloOSeccion}</td>
+                            <td className="py-2.5 px-3 font-semibold text-slate-800">{norm.principioOBloque}</td>
+                            <td className="py-2.5 px-4 text-slate-600 leading-snug text-justify">{norm.mandatoPresupuestal}</td>
+                            <td className="py-2.5 px-4 text-slate-800 font-medium leading-snug bg-amber-50/40 text-justify">{norm.aplicacionUPTC}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                {/* JUSTIFICACIÓN TÉCNICA DEL 3.61% EN EL PRESUPUESTO INICIAL */}
+                <div className="p-4 rounded-2xl bg-white border border-slate-200 space-y-3 shadow-sm text-xs">
+                  <h5 className="text-xs font-bold text-slate-900 uppercase flex items-center gap-1.5">
+                    <ShieldCheck size={15} className="text-blue-600" />
+                    Justificación Técnica y Presupuestal: ¿Por qué la Inversión Inicial es del 3,61%?
+                  </h5>
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-1 text-[11px]">
+                    {result.analisisInversionNorma.justificacionTecnicaParticipacion.map((item, idx) => (
+                      <div key={idx} className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2 flex flex-col justify-between">
+                        <div className="space-y-1.5">
+                          <strong className="text-blue-900 block font-bold">{item.titulo}</strong>
+                          <p className="text-slate-600 leading-relaxed text-justify">{item.argumento}</p>
+                        </div>
+                        <span className="p-1.5 rounded bg-blue-50 text-[10px] font-mono text-blue-800 border border-blue-200/60 block font-semibold">
+                          {item.soporteNormativo}
                         </span>
                       </div>
                     ))}
@@ -1642,6 +2131,235 @@ export function PresupuestoComparativoScreen({ onNavigate }: PresupuestoComparat
                   </div>
                 ))}
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* PESTAÑA 7: DELTAS, CPS, POSGRADOS & INVERSIÓN (INTERACTIVA) */}
+      {activeTab === 'deltas' && (
+        <div className="space-y-6">
+          {/* HEADER PESTAÑA DELTAS */}
+          <div className="p-6 rounded-3xl bg-gradient-to-r from-blue-900/40 via-zinc-900 to-black border border-blue-500/20 space-y-3 shadow-xl">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="space-y-1">
+                <span className="px-2.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-blue-500/20 text-blue-300 border border-blue-500/30 flex items-center gap-1.5 w-fit">
+                  <Scale size={13} /> Módulo Especializado de Respuestas Estratégicas
+                </span>
+                <h3 className="text-lg font-bold text-white">
+                  Deltas Comparativos, Valor de CPS, Dinámica de Posgrados e Inversión Frente a la Norma
+                </h3>
+              </div>
+              <button
+                onClick={() => exportDeltasToCSV(result.deltasComparativos)}
+                className="px-3.5 py-2 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-400 text-black transition-all flex items-center gap-2 cursor-pointer shadow-lg shadow-amber-500/20 w-fit"
+              >
+                <Download size={15} />
+                Exportar Matriz Deltas (.CSV)
+              </button>
+            </div>
+            <p className="text-xs text-slate-300 leading-relaxed max-w-4xl">
+              Este módulo consolida las cuatro respuestas directas requeridas por la Dirección: la <strong>matriz integral de variaciones frente al año anterior</strong>,
+              el <strong>valor exacto y fuentes de financiación para contratos de prestación de servicios (CPS)</strong>, la <strong>explicación cualitativa y cuantitativa de los ingresos de posgrados</strong>,
+              y la <strong>distribución de la inversión inicial con su justificación técnica frente al Estatuto Orgánico de Presupuesto y la Ley 30 de 1992</strong>.
+            </p>
+          </div>
+
+          {/* TARJETAS EJECUTIVAS 4 RESPUESTAS */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="p-4 rounded-2xl bg-surface-container-low/70 border border-amber-500/30 space-y-2 shadow-lg">
+              <div className="flex items-center justify-between text-xs text-slate-400">
+                <span className="font-bold uppercase tracking-wider">1. Deltas Totales</span>
+                <ArrowUpDown size={15} className="text-amber-400" />
+              </div>
+              <div className="text-xl font-black text-amber-300 font-mono">+{formatCOPM(result.difAbsolutaTotal)}</div>
+              <p className="text-xs text-slate-300">
+                +13,09% nominal • <strong className="text-emerald-400">+{result.crecimientoReal.toFixed(2)}% real</strong> deflactado con IPC {(ipcRate * 100).toFixed(2)}%
+              </p>
+            </div>
+
+            <div className="p-4 rounded-2xl bg-surface-container-low/70 border border-purple-500/30 space-y-2 shadow-lg">
+              <div className="flex items-center justify-between text-xs text-slate-400">
+                <span className="font-bold uppercase tracking-wider">2. Valor para CPS</span>
+                <FileSpreadsheet size={15} className="text-purple-400" />
+              </div>
+              <div className="text-xl font-black text-purple-300 font-mono">$ 64.541,52 M</div>
+              <p className="text-xs text-slate-300">
+                Rubro 2.1.2.02.02 • Líder: <strong className="text-purple-300">R33 ($24.833 M / 38,5%)</strong>
+              </p>
+            </div>
+
+            <div className="p-4 rounded-2xl bg-surface-container-low/70 border border-emerald-500/30 space-y-2 shadow-lg">
+              <div className="flex items-center justify-between text-xs text-slate-400">
+                <span className="font-bold uppercase tracking-wider">3. Ingresos Posgrados</span>
+                <GraduationCap size={15} className="text-emerald-400" />
+              </div>
+              <div className="text-xl font-black text-emerald-300 font-mono">$ 45.472,06 M</div>
+              <p className="text-xs text-slate-300">
+                Nominal: <strong className="text-slate-200">+0,08%</strong> (+34,4 M) • Real: <strong className="text-rose-400">-4,87%</strong>
+              </p>
+            </div>
+
+            <div className="p-4 rounded-2xl bg-surface-container-low/70 border border-blue-500/30 space-y-2 shadow-lg">
+              <div className="flex items-center justify-between text-xs text-slate-400">
+                <span className="font-bold uppercase tracking-wider">4. Inversión & Norma</span>
+                <Scale size={15} className="text-blue-400" />
+              </div>
+              <div className="text-xl font-black text-blue-300 font-mono">$ 17.641,62 M</div>
+              <p className="text-xs text-slate-300">
+                3,61% del total (+8,75% nom) • <strong className="text-blue-300">R16.0, R12 y R40</strong>
+              </p>
+            </div>
+          </div>
+
+          {/* FILTRO POR CATEGORÍA DE DELTAS */}
+          <div className="p-5 rounded-2xl bg-surface-container-low/70 border border-white/5 space-y-4 shadow-md">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <Filter size={15} className="text-amber-400" />
+                <h4 className="text-xs font-bold text-white uppercase tracking-wider">
+                  Filtrar Matriz de Deltas Comparativos
+                </h4>
+              </div>
+              <div className="flex items-center gap-1.5 bg-black/40 p-1 rounded-xl border border-white/10 text-xs">
+                <button
+                  onClick={() => setDeltaCategoryFilter('TODOS')}
+                  className={`px-3 py-1 rounded-lg font-semibold transition-all cursor-pointer ${
+                    deltaCategoryFilter === 'TODOS'
+                      ? 'bg-amber-500 text-black shadow font-bold'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  Todos ({result.deltasComparativos.length})
+                </button>
+                <button
+                  onClick={() => setDeltaCategoryFilter('MACRO')}
+                  className={`px-3 py-1 rounded-lg font-semibold transition-all cursor-pointer ${
+                    deltaCategoryFilter === 'MACRO'
+                      ? 'bg-amber-500 text-black shadow font-bold'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  Macro (5)
+                </button>
+                <button
+                  onClick={() => setDeltaCategoryFilter('GRUPO_RECURSO')}
+                  className={`px-3 py-1 rounded-lg font-semibold transition-all cursor-pointer ${
+                    deltaCategoryFilter === 'GRUPO_RECURSO'
+                      ? 'bg-amber-500 text-black shadow font-bold'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  Grupos de Recursos (5)
+                </button>
+                <button
+                  onClick={() => setDeltaCategoryFilter('RUBRO_ESTRATEGICO')}
+                  className={`px-3 py-1 rounded-lg font-semibold transition-all cursor-pointer ${
+                    deltaCategoryFilter === 'RUBRO_ESTRATEGICO'
+                      ? 'bg-amber-500 text-black shadow font-bold'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  Rubros Estratégicos (9)
+                </button>
+              </div>
+            </div>
+
+            {/* TABLA INTERACTIVA DE DELTAS */}
+            <div className="overflow-x-auto rounded-xl border border-white/10">
+              <table className="w-full text-left text-xs border-collapse">
+                <thead>
+                  <tr className="bg-surface-container-high/80 text-slate-300 font-semibold border-b border-white/10 text-[11px]">
+                    <th className="py-2.5 px-3">Componente / Concepto</th>
+                    <th className="py-2.5 px-2 text-center">Cód.</th>
+                    <th className="py-2.5 px-3 text-right">Inicial 2025 (COP)</th>
+                    <th className="py-2.5 px-3 text-right">Inicial 2026 (COP)</th>
+                    <th className="py-2.5 px-3 text-right">Δ Absoluto</th>
+                    <th className="py-2.5 px-2.5 text-right">Δ% Nom.</th>
+                    <th className="py-2.5 px-2.5 text-right">Δ% Real</th>
+                    <th className="py-2.5 px-2 text-right">Part. 25</th>
+                    <th className="py-2.5 px-2 text-right">Part. 26</th>
+                    <th className="py-2.5 px-2 text-right">Δ pp</th>
+                    <th className="py-2.5 px-3">Diagnóstico Técnico</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/5 font-mono text-[11px]">
+                  {result.deltasComparativos
+                    .filter(d => deltaCategoryFilter === 'TODOS' || d.categoria === deltaCategoryFilter)
+                    .map((item, idx) => {
+                      const isTotal = item.id === 'macro-total';
+                      const isPositivo = item.deltaAbsoluto >= 0;
+                      const isRealPos = item.deltaRealPct >= 0;
+
+                      return (
+                        <tr
+                          key={item.id}
+                          className={`${
+                            isTotal
+                              ? 'bg-amber-500/20 font-black text-amber-200'
+                              : item.categoria === 'MACRO'
+                              ? 'bg-white/5 font-bold text-white'
+                              : idx % 2 === 0
+                              ? 'bg-transparent'
+                              : 'bg-white/[0.02]'
+                          } hover:bg-white/5 transition-colors`}
+                        >
+                          <td className="py-2.5 px-3 font-sans font-medium text-slate-200">
+                            <div className="flex items-center gap-1.5">
+                              {isTotal && <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0" />}
+                              <span className={isTotal ? 'font-black text-amber-300 text-xs' : ''}>{item.concepto}</span>
+                            </div>
+                          </td>
+                          <td className="py-2.5 px-2 text-center text-slate-400 font-semibold">
+                            {item.codigo || '-'}
+                          </td>
+                          <td className="py-2.5 px-3 text-right text-slate-400">
+                            {formatCOP(item.base2025)}
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-bold text-white">
+                            {formatCOP(item.base2026)}
+                          </td>
+                          <td className={`py-2.5 px-3 text-right font-bold ${isPositivo ? 'text-emerald-400' : 'text-rose-400'}`}>
+                            {isPositivo ? '+' : ''}{formatCOP(item.deltaAbsoluto)}
+                          </td>
+                          <td className={`py-2.5 px-2.5 text-right font-bold ${isPositivo ? 'text-emerald-400' : 'text-rose-400'}`}>
+                            {isPositivo ? '+' : ''}{item.deltaNominalPct.toFixed(2)}%
+                          </td>
+                          <td className={`py-2.5 px-2.5 text-right font-bold ${isRealPos ? 'text-emerald-300' : 'text-rose-300'}`}>
+                            {isRealPos ? '+' : ''}{item.deltaRealPct.toFixed(2)}%
+                          </td>
+                          <td className="py-2.5 px-2 text-right text-slate-400">
+                            {item.part2025.toFixed(2)}%
+                          </td>
+                          <td className="py-2.5 px-2 text-right text-white font-bold">
+                            {item.part2026.toFixed(2)}%
+                          </td>
+                          <td className={`py-2.5 px-2 text-right font-bold ${item.deltaPP >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                            {item.deltaPP >= 0 ? '+' : ''}{item.deltaPP.toFixed(2)}
+                          </td>
+                          <td className="py-2.5 px-3 font-sans text-[10px] text-slate-300 leading-tight max-w-xs">
+                            <div className="flex items-start gap-1">
+                              <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold shrink-0 uppercase ${
+                                item.estado === 'EXPANSION_FUERTE'
+                                  ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+                                  : item.estado === 'EXPANSION_MODERADA'
+                                  ? 'bg-blue-500/20 text-blue-300 border border-blue-500/30'
+                                  : item.estado === 'ESTABLE'
+                                  ? 'bg-slate-700 text-slate-300'
+                                  : item.estado === 'ALERTA'
+                                  ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
+                                  : 'bg-rose-500/20 text-rose-300 border border-rose-500/30'
+                              }`}>
+                                {item.estado}
+                              </span>
+                              <span>{item.diagnosticoTecnico}</span>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                </tbody>
+              </table>
             </div>
           </div>
         </div>
