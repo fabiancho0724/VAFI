@@ -2,6 +2,7 @@ import Papa from 'papaparse';
 import * as XLSX from 'xlsx';
 import raw2025 from '../data/presupuestoInicial2025.json';
 import raw2026 from '../data/presupuestoInicial2026.json';
+import raw2027 from '../data/proyectoPresupuesto2027.json';
 
 export interface PresupuestoItem {
   unidad: string;
@@ -49,6 +50,10 @@ export interface RecursoComparison {
   tipoGastoPredominante: 'Funcionamiento' | 'Inversión';
   volatilidad: 'Baja' | 'Media' | 'Alta';
   destinacionEstrategica: string;
+  valor2027?: number;
+  dif2026_2027?: number;
+  var2026_2027?: number;
+  part2027?: number;
 }
 
 export interface RubroAggregatedComparison {
@@ -130,6 +135,10 @@ export interface DeltaComparativoItem {
   deltaPP: number;
   estado: 'EXPANSION_FUERTE' | 'EXPANSION_MODERADA' | 'ESTABLE' | 'CONTRACCION' | 'ALERTA';
   diagnosticoTecnico: string;
+  base2027?: number;
+  delta2026_2027?: number;
+  deltaNominal2026_2027?: number;
+  part2027?: number;
 }
 
 export interface AnalisisCPS {
@@ -219,6 +228,52 @@ export interface AnalisisInversionNorma {
     argumento: string;
     soporteNormativo: string;
   }[];
+}
+
+export interface AnalisisProyecto2027 {
+  total2027: number;
+  difFrente2026: number;
+  varNominalFrente2026: number;
+  varRealFrente2026: number;
+  difTrienalFrente2025: number;
+  varNominalTrienal: number;
+  varRealTrienal: number;
+  funcionamiento2027: number;
+  partFuncionamiento2027: number;
+  inversion2027: number;
+  partInversion2027: number;
+  varInversion2026_2027: number;
+  varFuncionamiento2026_2027: number;
+  ppInversion2026_2027: number;
+  recursosDetalle2027: {
+    codigoRecurso: string;
+    nombre: string;
+    valor2025: number;
+    valor2026: number;
+    valor2027: number;
+    delta2026_2027: number;
+    varPct2026_2027: number;
+    part2027: number;
+    diagnostico: string;
+  }[];
+  posgrados2027: {
+    total: number;
+    delta2026: number;
+    varPct: number;
+    matriculas: number;
+    derechosGrado: number;
+    inscripciones: number;
+    certificaciones: number;
+  };
+  inversion2027Detalle: {
+    total: number;
+    partTotal: number;
+    recurso16_0: number;
+    recurso12: number;
+    recurso40: number;
+    deltaRecurso12: number;
+    varPctRecurso12: number;
+  };
 }
 
 export interface PresupuestoComparativoResult {
@@ -437,7 +492,7 @@ export function parsePresupuestoCSV(content: string, year: number): PresupuestoI
   return items;
 }
 
-export function loadDefaultData(): { data2025: PresupuestoItem[]; data2026: PresupuestoItem[] } {
+export function loadDefaultData(): { data2025: PresupuestoItem[]; data2026: PresupuestoItem[]; data2027: PresupuestoItem[] } {
   const convertRaw = (rawList: any[], yr: number): PresupuestoItem[] => {
     return rawList.map(r => {
       const unidad = r.u || '';
@@ -467,7 +522,19 @@ export function loadDefaultData(): { data2025: PresupuestoItem[]; data2026: Pres
 
   return {
     data2025: convertRaw(raw2025 as any[], 2025),
-    data2026: convertRaw(raw2026 as any[], 2026)
+    data2026: convertRaw(raw2026 as any[], 2026),
+    data2027: (raw2027 as any[]).map(r => ({
+      unidad: r.unidad || r.u || '',
+      codigo: r.codigo || r.c || '',
+      concepto: r.concepto || r.n || '',
+      recurso: r.recurso || r.r || '',
+      codigoRecurso: r.codigoRecurso || getCodigoRecurso(r.recurso || r.r || ''),
+      valorInicial: typeof r.valor === 'number' ? r.valor : parseNumber(r.valor || r.v),
+      tipoGasto: r.tipoGasto || classifyTipoGasto(r.recurso || r.r || ''),
+      grupoRecurso: r.grupoRecurso || classifyGrupoRecurso(r.recurso || r.r || ''),
+      subprefijo: r.subprefijo || (String(r.codigo || r.c || '').startsWith('1.2') ? '1.2 Recursos de Capital' : '1.1 Ingresos Corrientes'),
+      year: 2027
+    }))
   };
 }
 
@@ -496,8 +563,10 @@ export async function fetchPresupuestoCSVs(): Promise<{ data2025: PresupuestoIte
 export function buildPresupuestoComparativo(
   data2025: PresupuestoItem[],
   data2026: PresupuestoItem[],
+  data2027Param?: PresupuestoItem[],
   ipcReferencia = 0.052
 ): PresupuestoComparativoResult {
+  const data2027 = data2027Param && data2027Param.length > 0 ? data2027Param : loadDefaultData().data2027;
   const total2025 = data2025.reduce((acc, it) => acc + it.valorInicial, 0);
   const total2026 = data2026.reduce((acc, it) => acc + it.valorInicial, 0);
   const difAbsolutaTotal = total2026 - total2025;
@@ -1868,6 +1937,200 @@ export function buildPresupuestoComparativo(
       }
     ]
   };
+
+  // CALCULOS Y ANALISIS ESTRATEGICO DEL PROYECTO 2027
+  const invRecursosSet = new Set(['12', '16.0', '16.1', '16.2', '15', '40']);
+  const inv2027 = data2027.filter(d => invRecursosSet.has(d.codigoRecurso)).reduce((a, b) => a + b.valorInicial, 0);
+  const func2027 = total2027 - inv2027;
+  const partInv2027 = total2027 > 0 ? (inv2027 / total2027) * 100 : 0;
+  const partFunc2027 = total2027 > 0 ? (func2027 / total2027) * 100 : 0;
+  const varInv2026_2027 = inv2026 > 0 ? ((inv2027 / inv2026) - 1) * 100 : 0;
+  const varFunc2026_2027 = func2026 > 0 ? ((func2027 / func2026) - 1) * 100 : 0;
+  const ppInv2026_2027 = partInv2027 - partInv2026;
+
+  // Actualizar deltas con valores 2027
+  deltasComparativos.forEach(d => {
+    if (d.id === 'macro-total') {
+      d.base2027 = total2027;
+      d.delta2026_2027 = difAbsoluta2026_2027;
+      d.deltaNominal2026_2027 = crecimiento2026_2027Nominal;
+      d.part2027 = 100.0;
+    } else if (d.id === 'macro-funcionamiento') {
+      d.base2027 = func2027;
+      d.delta2026_2027 = func2027 - func2026;
+      d.deltaNominal2026_2027 = varFunc2026_2027;
+      d.part2027 = partFunc2027;
+    } else if (d.id === 'macro-inversion') {
+      d.base2027 = inv2027;
+      d.delta2026_2027 = inv2027 - inv2026;
+      d.deltaNominal2026_2027 = varInv2026_2027;
+      d.part2027 = partInv2027;
+    } else if (d.codigo) {
+      const v27 = data2027.filter(it => it.codigoRecurso === d.codigo).reduce((a, b) => a + b.valorInicial, 0);
+      d.base2027 = v27;
+      d.delta2026_2027 = v27 - d.base2026;
+      d.deltaNominal2026_2027 = d.base2026 > 0 ? ((v27 / d.base2026) - 1) * 100 : (v27 > 0 ? 100 : 0);
+      d.part2027 = total2027 > 0 ? (v27 / total2027) * 100 : 0;
+    }
+  });
+
+  // Enriquecer recursosComparacion con 2027
+  recursosComparacion.forEach(r => {
+    const v27 = data2027.filter(it => it.codigoRecurso === r.codigoRecurso).reduce((a, b) => a + b.valorInicial, 0);
+    r.valor2027 = v27;
+    r.dif2026_2027 = v27 - r.valor2026;
+    r.var2026_2027 = r.valor2026 > 0 ? ((v27 / r.valor2026) - 1) * 100 : (v27 > 0 ? 100 : 0);
+    r.part2027 = total2027 > 0 ? (v27 / total2027) * 100 : 0;
+  });
+
+  // Posgrados 2027
+  const pos2027Items = data2027.filter(it => it.codigoRecurso === '31');
+  const pos2027Total = pos2027Items.reduce((a, b) => a + b.valorInicial, 0);
+  const posMatriculas2027 = pos2027Items.filter(it => it.concepto.includes('Matrículas')).reduce((a, b) => a + b.valorInicial, 0);
+  const posGrados2027 = pos2027Items.filter(it => it.concepto.includes('Derechos de grado')).reduce((a, b) => a + b.valorInicial, 0);
+  const posInscrip2027 = pos2027Items.filter(it => it.concepto.includes('Inscripciones')).reduce((a, b) => a + b.valorInicial, 0);
+  const posCertif2027 = pos2027Items.filter(it => it.concepto.includes('Certificaciones')).reduce((a, b) => a + b.valorInicial, 0);
+
+  // Inversión 2027 Detalle
+  const inv16_0_2027 = data2027.filter(it => it.codigoRecurso === '16.0').reduce((a, b) => a + b.valorInicial, 0);
+  const inv12_2027 = data2027.filter(it => it.codigoRecurso === '12').reduce((a, b) => a + b.valorInicial, 0);
+  const inv40_2027 = data2027.filter(it => it.codigoRecurso === '40').reduce((a, b) => a + b.valorInicial, 0);
+
+  const analisisProyecto2027: AnalisisProyecto2027 = {
+    total2027,
+    difFrente2026: difAbsoluta2026_2027,
+    varNominalFrente2026: crecimiento2026_2027Nominal,
+    varRealFrente2026: crecimiento2026_2027Real,
+    difTrienalFrente2025: difAbsolutaTrienal,
+    varNominalTrienal: crecimientoTrienalNominal,
+    varRealTrienal: crecimientoTrienalReal,
+    funcionamiento2027: func2027,
+    partFuncionamiento2027: partFunc2027,
+    inversion2027: inv2027,
+    partInversion2027: partInv2027,
+    varInversion2026_2027: varInv2026_2027,
+    varFuncionamiento2026_2027: varFunc2026_2027,
+    ppInversion2026_2027: ppInv2026_2027,
+    recursosDetalle2027: [
+      {
+        codigoRecurso: '10.0',
+        nombre: 'Aportes Nación - Funcionamiento',
+        valor2025: 263539315581,
+        valor2026: 314781873726,
+        valor2027: 345930009082,
+        delta2026_2027: 31148135356,
+        varPct2026_2027: 9.8951,
+        part2027: (345930009082 / total2027) * 100,
+        diagnostico: 'Continúa como el pilar fundamental institucional, absorbiendo el 66,11% del presupuesto total universitario.'
+      },
+      {
+        codigoRecurso: '10.5',
+        nombre: 'Aportes Nación - Política de Gratuidad',
+        valor2025: 0,
+        valor2026: 20708427917,
+        valor2027: 41501082000,
+        delta2026_2027: 20792654083,
+        varPct2026_2027: 100.4067,
+        part2027: (41501082000 / total2027) * 100,
+        diagnostico: 'Consolidación definitiva de la gratuidad en la subfuente 10.5. El fondo R14 se extingue formalmente en 2027.'
+      },
+      {
+        codigoRecurso: '12',
+        nombre: 'Estampilla Pro-UNAL y Estatales (Ley 1697/13)',
+        valor2025: 4782165000,
+        valor2026: 5706461976,
+        valor2027: 8416752884,
+        delta2026_2027: 2710290908,
+        varPct2026_2027: 47.4951,
+        part2027: (8416752884 / total2027) * 100,
+        diagnostico: 'Expansión extraordinaria del +47,50% que impulsa la inversión institucional física y tecnológica.'
+      },
+      {
+        codigoRecurso: '16.0',
+        nombre: 'Aportes Inversión Nación (Art. 87 Ley 30)',
+        valor2025: 7403277000,
+        valor2026: 7728716186,
+        valor2027: 8310959010,
+        delta2026_2027: 582242824,
+        varPct2026_2027: 7.5335,
+        part2027: (8310959010 / total2027) * 100,
+        diagnostico: 'Crecimiento nominal del +7,53% asegurando recursos para proyectos de fomento a la calidad BPIN.'
+      },
+      {
+        codigoRecurso: '20',
+        nombre: 'Recursos Propios Comerciales',
+        valor2025: 11733150000,
+        valor2026: 17299520000,
+        valor2027: 22274182000,
+        delta2026_2027: 4974662000,
+        varPct2026_2027: 28.7561,
+        part2027: (22274182000 / total2027) * 100,
+        diagnostico: 'Fuerte dinamismo de generación de rentas propias (+28,76%), aumentando al 4,26% del presupuesto.'
+      },
+      {
+        codigoRecurso: '21',
+        nombre: 'Devolución IVA Educación Superior',
+        valor2025: 4026510000,
+        valor2026: 4588000000,
+        valor2027: 6471839000,
+        delta2026_2027: 1883839000,
+        varPct2026_2027: 41.0558,
+        part2027: (6471839000 / total2027) * 100,
+        diagnostico: 'Aumento del +41,06% por mayor reintegro de IVA según facturación y compras institucionales.'
+      },
+      {
+        codigoRecurso: '31',
+        nombre: 'Posgrados (Matrículas y Derechos)',
+        valor2025: 45437664290,
+        valor2026: 45472060134,
+        valor2027: 47171158524,
+        delta2026_2027: 1699098390,
+        varPct2026_2027: 3.7366,
+        part2027: (47171158524 / total2027) * 100,
+        diagnostico: 'Reactivación de los ingresos de posgrado (+3,74% frente a 2026), superando los $47.171 Millones.'
+      },
+      {
+        codigoRecurso: '33',
+        nombre: 'Convenios con Derechos Económicos',
+        valor2025: 34640100000,
+        valor2026: 30496420000,
+        valor2027: 19393932061,
+        delta2026_2027: -11102487939,
+        varPct2026_2027: -36.4059,
+        part2027: (19393932061 / total2027) * 100,
+        diagnostico: 'Fuerte caída del -36,41% (-$11.102 M) en convenios, ratificando la necesidad de restringir CPS de consultoría.'
+      },
+      {
+        codigoRecurso: '40',
+        nombre: 'Estampilla Pro-UPTC',
+        valor2025: 4036025876,
+        valor2026: 4206442300,
+        valor2027: 4458831679,
+        delta2026_2027: 252389379,
+        varPct2026_2027: 6.0001,
+        part2027: (4458831679 / total2027) * 100,
+        diagnostico: 'Crecimiento indexado a la dinámica económica regional de Boyacá (+6,00%).'
+      }
+    ],
+    posgrados2027: {
+      total: pos2027Total,
+      delta2026: pos2027Total - 45472060134,
+      varPct: ((pos2027Total / 45472060134) - 1) * 100,
+      matriculas: posMatriculas2027,
+      derechosGrado: posGrados2027,
+      inscripciones: posInscrip2027,
+      certificaciones: posCertif2027
+    },
+    inversion2027Detalle: {
+      total: inv2027,
+      partTotal: partInv2027,
+      recurso16_0: inv16_0_2027,
+      recurso12: inv12_2027,
+      recurso40: inv40_2027,
+      deltaRecurso12: inv12_2027 - 5706461976,
+      varPctRecurso12: ((inv12_2027 / 5706461976) - 1) * 100
+    }
+  };
   return {
     total2025,
     total2026,
@@ -1916,7 +2179,17 @@ export function buildPresupuestoComparativo(
     deltasComparativos,
     analisisCPS,
     analisisPosgrados,
-    analisisInversionNorma
+    analisisInversionNorma,
+    total2027,
+    totalRows2027,
+    difAbsoluta2026_2027,
+    crecimiento2026_2027Nominal,
+    crecimiento2026_2027Real,
+    difAbsolutaTrienal,
+    crecimientoTrienalNominal,
+    crecimientoTrienalReal,
+    data2027,
+    analisisProyecto2027
   };
 }
 
@@ -2123,6 +2396,21 @@ export function exportComparativoToExcel(result: PresupuestoComparativoResult, f
   }));
   const wsInversion = XLSX.utils.json_to_sheet(wsInversionData);
   XLSX.utils.book_append_sheet(wb, wsInversion, 'Inversión y Marco Legal');
+
+  // Hoja: Proyecto Presupuesto 2027
+  const ws2027Data = (result.data2027 || []).map(r => ({
+    'Vigencia': 2027,
+    'Unidad': r.unidad,
+    'Código Concepto': r.codigo,
+    'Concepto': r.concepto,
+    'Recurso': r.recurso,
+    'Código Recurso': r.codigoRecurso,
+    'Tipo Gasto': r.tipoGasto,
+    'Grupo Recurso': r.grupoRecurso,
+    'Valor Proyecto 2027': r.valorInicial
+  }));
+  const ws2027 = XLSX.utils.json_to_sheet(ws2027Data);
+  XLSX.utils.book_append_sheet(wb, ws2027, 'Proyecto Presupuesto 2027');
 
   XLSX.writeFile(wb, filename);
 }

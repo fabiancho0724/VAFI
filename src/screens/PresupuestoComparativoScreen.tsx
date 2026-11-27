@@ -88,6 +88,7 @@ export function PresupuestoComparativoScreen({ onNavigate }: PresupuestoComparat
   const defaultData = useMemo(() => loadDefaultData(), []);
   const [data2025, setData2025] = useState<PresupuestoItem[]>(defaultData.data2025);
   const [data2026, setData2026] = useState<PresupuestoItem[]>(defaultData.data2026);
+  const [data2027, setData2027] = useState<PresupuestoItem[]>(defaultData.data2027 || []);
   const [ipcRate, setIpcRate] = useState<number>(0.052);
   const [activeTab, setActiveTab] = useState<
     'resumen' | 'recursos' | 'rubros' | 'componentes' | 'indicadores' | 'transformaciones' | 'informe' | 'deltas'
@@ -108,9 +109,10 @@ export function PresupuestoComparativoScreen({ onNavigate }: PresupuestoComparat
   const [copiedReport, setCopiedReport] = useState<boolean>(false);
   const fileInput2025Ref = useRef<HTMLInputElement>(null);
   const fileInput2026Ref = useRef<HTMLInputElement>(null);
+  const fileInput2027Ref = useRef<HTMLInputElement>(null);
 
   const result: PresupuestoComparativoResult = useMemo(() => {
-    return buildPresupuestoComparativo(data2025, data2026, ipcRate);
+    return buildPresupuestoComparativo(data2025, data2026, data2027, ipcRate);
   }, [data2025, data2026, ipcRate]);
 
   const handleFileUpload2025 = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -145,6 +147,25 @@ export function PresupuestoComparativoScreen({ onNavigate }: PresupuestoComparat
           alert(`Presupuesto 2026 actualizado exitosamente con ${parsed.length} registros.`);
         } else {
           alert('No se pudieron leer registros válidos del archivo CSV 2026.');
+        }
+      }
+    };
+    reader.readAsText(file, 'utf-8');
+  };
+
+  const handleFileUpload2027 = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (evt) => {
+      const text = evt.target?.result as string;
+      if (text) {
+        const parsed = parsePresupuestoCSV(text, 2027);
+        if (parsed.length > 0) {
+          setData2027(parsed);
+          alert(`Proyecto de Presupuesto 2027 cargado exitosamente con ${parsed.length} registros.`);
+        } else {
+          alert('No se pudieron leer registros válidos del archivo CSV 2027.');
         }
       }
     };
@@ -231,17 +252,20 @@ export function PresupuestoComparativoScreen({ onNavigate }: PresupuestoComparat
     {
       name: 'Presupuesto Total',
       '2025': result.total2025 / 1e6,
-      '2026': result.total2026 / 1e6
+      '2026': result.total2026 / 1e6,
+      '2027 (Proyecto)': (result.total2027 || 0) / 1e6
     },
     {
       name: 'Funcionamiento',
       '2025': result.funcionamientoVsInversion.funcionamiento2025 / 1e6,
-      '2026': result.funcionamientoVsInversion.funcionamiento2026 / 1e6
+      '2026': result.funcionamientoVsInversion.funcionamiento2026 / 1e6,
+      '2027 (Proyecto)': (result.analisisProyecto2027?.funcionamiento2027 || 0) / 1e6
     },
     {
       name: 'Inversión',
       '2025': result.funcionamientoVsInversion.inversion2025 / 1e6,
-      '2026': result.funcionamientoVsInversion.inversion2026 / 1e6
+      '2026': result.funcionamientoVsInversion.inversion2026 / 1e6,
+      '2027 (Proyecto)': (result.analisisProyecto2027?.inversion2027 || 0) / 1e6
     }
   ], [result]);
 
@@ -350,6 +374,13 @@ export function PresupuestoComparativoScreen({ onNavigate }: PresupuestoComparat
               accept=".csv"
               className="hidden"
             />
+            <input
+              type="file"
+              ref={fileInput2027Ref}
+              onChange={handleFileUpload2027}
+              accept=".csv"
+              className="hidden"
+            />
 
             <button
               onClick={() => fileInput2025Ref.current?.click()}
@@ -367,6 +398,15 @@ export function PresupuestoComparativoScreen({ onNavigate }: PresupuestoComparat
             >
               <Upload size={14} className="text-amber-400" />
               CSV 2026
+            </button>
+
+            <button
+              onClick={() => fileInput2027Ref.current?.click()}
+              className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 border border-blue-500/30 transition-all flex items-center gap-2 cursor-pointer shadow-sm"
+              title="Cargar archivo CSV de Proyecto de Presupuesto 2027"
+            >
+              <Upload size={14} className="text-blue-400" />
+              CSV 2027 (Proyecto)
             </button>
 
             <button
@@ -649,30 +689,36 @@ export function PresupuestoComparativoScreen({ onNavigate }: PresupuestoComparat
               </p>
             </div>
 
-            {/* TARJETAS EJECUTIVAS RESUMEN (SCORECARD BLANCO) */}
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-1 text-center shadow-sm">
-                <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Presupuesto 2025</span>
-                <div className="text-lg md:text-xl font-black text-slate-800 font-mono">{formatCOPM(result.total2025)}</div>
-                <p className="text-[10px] text-slate-500">449 rubros aforados</p>
+            {/* TARJETAS EJECUTIVAS RESUMEN HORIZONTE TRIENAL (SCORECARD BLANCO) */}
+            <div className="grid grid-cols-2 md:grid-cols-5 gap-3.5">
+              <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-1 text-center shadow-sm">
+                <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Inicial 2025</span>
+                <div className="text-base md:text-lg font-black text-slate-800 font-mono">{formatCOPM(result.total2025)}</div>
+                <p className="text-[10px] text-slate-500">449 registros aforados</p>
               </div>
 
-              <div className="p-4 rounded-2xl bg-amber-50/80 border border-amber-300 space-y-1 text-center shadow-sm">
-                <span className="text-[11px] font-bold text-amber-800 uppercase tracking-wider">Presupuesto 2026</span>
-                <div className="text-lg md:text-xl font-black text-amber-700 font-mono">{formatCOPM(result.total2026)}</div>
-                <p className="text-[10px] text-amber-800 font-medium">+13.09% Nominal (+56.637 M)</p>
+              <div className="p-3.5 rounded-2xl bg-amber-50/80 border border-amber-300 space-y-1 text-center shadow-sm">
+                <span className="text-[10px] font-bold text-amber-800 uppercase tracking-wider">Inicial 2026</span>
+                <div className="text-base md:text-lg font-black text-amber-700 font-mono">{formatCOPM(result.total2026)}</div>
+                <p className="text-[10px] text-amber-800 font-medium">+13,09% Nom (+56.637 M)</p>
               </div>
 
-              <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-300 space-y-1 text-center shadow-sm">
-                <span className="text-[11px] font-bold text-emerald-800 uppercase tracking-wider">Crecimiento Real</span>
-                <div className="text-lg md:text-xl font-black text-emerald-700 font-mono">+{result.crecimientoReal.toFixed(2)}%</div>
-                <p className="text-[10px] text-emerald-700 font-medium">Deflactado IPC {(ipcRate * 100).toFixed(2)}%</p>
+              <div className="p-3.5 rounded-2xl bg-blue-50/90 border border-blue-400 space-y-1 text-center shadow-sm">
+                <span className="text-[10px] font-bold text-blue-900 uppercase tracking-wider">Proyecto 2027</span>
+                <div className="text-base md:text-lg font-black text-blue-800 font-mono">{formatCOPM(result.total2027)}</div>
+                <p className="text-[10px] text-blue-800 font-bold">+6,95% vs 2026 (+34.023 M)</p>
               </div>
 
-              <div className="p-4 rounded-2xl bg-blue-50 border border-blue-300 space-y-1 text-center shadow-sm">
-                <span className="text-[11px] font-bold text-blue-800 uppercase tracking-wider">Rigidez Operativa</span>
-                <div className="text-lg md:text-xl font-black text-blue-700 font-mono">96.39%</div>
-                <p className="text-[10px] text-blue-700 font-medium">Funcionamiento vs 3.61% Inversión</p>
+              <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-300 space-y-1 text-center shadow-sm">
+                <span className="text-[10px] font-bold text-emerald-800 uppercase tracking-wider">Crecimiento Trienal</span>
+                <div className="text-base md:text-lg font-black text-emerald-700 font-mono">+{result.crecimientoTrienalNominal.toFixed(2)}%</div>
+                <p className="text-[10px] text-emerald-700 font-medium">+$ 90.660 M (2025 a 2027)</p>
+              </div>
+
+              <div className="p-3.5 rounded-2xl bg-purple-50 border border-purple-300 space-y-1 text-center shadow-sm col-span-2 md:col-span-1">
+                <span className="text-[10px] font-bold text-purple-800 uppercase tracking-wider">Inversión 2027</span>
+                <div className="text-base md:text-lg font-black text-purple-700 font-mono">4,05%</div>
+                <p className="text-[10px] text-purple-700 font-medium font-mono">$ 21.186 M (+20,09%)</p>
               </div>
             </div>
 
@@ -1349,6 +1395,130 @@ export function PresupuestoComparativoScreen({ onNavigate }: PresupuestoComparat
                 </div>
               </div>
             </div>
+
+              {/* SUBSECCIÓN 3.D: HORIZONTE TRIENAL - INCORPORACIÓN DEL PROYECTO DE PRESUPUESTO 2027 */}
+              <div className="p-6 rounded-3xl bg-slate-50 border border-slate-200 space-y-5 shadow-sm mt-6">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 pb-3">
+                  <div className="space-y-1">
+                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-blue-100 text-blue-800 border border-blue-200 inline-block">
+                      Proyección Estratégica Institucional
+                    </span>
+                    <h4 className="text-base font-bold text-slate-900 uppercase tracking-tight flex items-center gap-2">
+                      <TrendingUp size={18} className="text-blue-600" />
+                      3.D. Horizonte Trienal: Proyecto de Presupuesto 2027 ($ 523.289.951.391,00 COP)
+                    </h4>
+                  </div>
+                  <div className="text-right">
+                    <span className="text-[11px] text-slate-500 font-medium block">Variación frente a 2026:</span>
+                    <span className="text-lg font-black text-blue-900 font-mono">
+                      +{formatCOP(result.difAbsoluta2026_2027)}
+                    </span>
+                    <span className="text-[10px] text-slate-500 block font-semibold">
+                      (+{result.crecimiento2026_2027Nominal.toFixed(2)}% Nominal • Crecimiento Trienal: +{result.crecimientoTrienalNominal.toFixed(2)}%)
+                    </span>
+                  </div>
+                </div>
+
+                <p className="text-xs text-slate-600 leading-relaxed text-justify">
+                  La incorporación del <strong>Proyecto de Presupuesto 2027</strong> consolida la perspectiva plurianual de la UPTC,
+                  superando por primera vez el medio billón de pesos (<strong>$ 523.289,95 Millones COP</strong>). Este proyecto refleja la maduración de transformaciones estructurales
+                  iniciadas en 2025 y 2026, entre las que destacan la <strong>extinción formal de la fuente R14</strong> y su reemplazo por la <strong>Política de Gratuidad Nacional (R10.5 con $41.501 M)</strong>,
+                  el <strong>incremento del +20,09% en la apropiación de inversión ($21.186 M)</strong> gracias al salto de la Estampilla Pro-UNAL Ley 1697 (+47,5%), y la reactivación de los ingresos de Posgrados (+3,74%).
+                </p>
+
+                {/* TABLA COMPARATIVA TRIENAL POR MACROFUENTES */}
+                <div className="space-y-2">
+                  <h5 className="text-xs font-bold text-slate-800 uppercase tracking-wider">
+                    Evolución Plurianual de Recursos Clave: 2025 vs 2026 vs 2027 (Proyecto)
+                  </h5>
+                  <div className="overflow-x-auto rounded-xl border border-slate-200 shadow-sm">
+                    <table className="w-full text-left text-xs border-collapse">
+                      <thead>
+                        <tr className="bg-slate-100 text-slate-800 font-semibold border-b border-slate-200 text-[11px]">
+                          <th className="py-2 px-2.5 text-center">Cód.</th>
+                          <th className="py-2 px-3">Fuente Presupuestal</th>
+                          <th className="py-2 px-3 text-right">2025 (COP M)</th>
+                          <th className="py-2 px-3 text-right">2026 (COP M)</th>
+                          <th className="py-2 px-3 text-right">2027 Proy. (COP M)</th>
+                          <th className="py-2 px-3 text-right">Δ 26-27 (COP M)</th>
+                          <th className="py-2 px-2.5 text-right">Δ% 26-27</th>
+                          <th className="py-2 px-2 text-right">Part. 27</th>
+                          <th className="py-2 px-3">Diagnóstico de la Proyección</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-200 font-mono text-[11px]">
+                        {result.analisisProyecto2027.recursosDetalle2027.map((rec, i) => {
+                          const isUp = rec.delta2026_2027 >= 0;
+                          return (
+                            <tr key={i} className={i % 2 === 0 ? 'bg-white' : 'bg-slate-50/60'}>
+                              <td className="py-2 px-2.5 text-center font-bold text-slate-700">{rec.codigoRecurso}</td>
+                              <td className="py-2 px-3 font-sans font-bold text-slate-900">{rec.nombre}</td>
+                              <td className="py-2 px-3 text-right text-slate-600">${(rec.valor2025 / 1e6).toLocaleString('es-CO', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} M</td>
+                              <td className="py-2 px-3 text-right text-slate-700 font-medium">${(rec.valor2026 / 1e6).toLocaleString('es-CO', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} M</td>
+                              <td className="py-2 px-3 text-right font-bold text-blue-900">${(rec.valor2027 / 1e6).toLocaleString('es-CO', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} M</td>
+                              <td className={`py-2 px-3 text-right font-bold ${isUp ? 'text-emerald-700' : 'text-rose-700'}`}>
+                                {isUp ? '+' : ''}${(rec.delta2026_2027 / 1e6).toLocaleString('es-CO', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} M
+                              </td>
+                              <td className={`py-2 px-2.5 text-right font-bold ${isUp ? 'text-emerald-700' : 'text-rose-700'}`}>
+                                {isUp ? '+' : ''}{rec.varPct2026_2027.toFixed(2)}%
+                              </td>
+                              <td className="py-2 px-2 text-right font-bold text-slate-900">{rec.part2027.toFixed(2)}%</td>
+                              <td className="py-2 px-3 font-sans text-[11px] text-slate-600 leading-tight">{rec.diagnostico}</td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                {/* 4 HALLAZGOS ESTRATÉGICOS SOBRE EL PROYECTO 2027 */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs pt-2">
+                  <div className="p-3.5 rounded-xl bg-white border border-slate-200 space-y-1.5 shadow-sm">
+                    <div className="flex items-center gap-2 text-blue-900 font-bold">
+                      <span className="w-5 h-5 rounded-full bg-blue-100 flex items-center justify-center text-xs">1</span>
+                      Despegue Histórico de la Inversión (4,05% del Presupuesto)
+                    </div>
+                    <p className="text-slate-600 leading-relaxed text-justify text-[11px]">
+                      La inversión en 2027 alcanza <strong>$ 21.186,54 M (+20,09%, +$3.544,92 M)</strong>, rompiendo la barrera del 4% en el presupuesto inicial.
+                      Este salto obedece al crecimiento del <strong>+47,50% en la Estampilla Pro-UNAL (Ley 1697)</strong> que alcanza $8.416,75 M y los Aportes Art. 87 de la Nación ($8.310,96 M).
+                    </p>
+                  </div>
+
+                  <div className="p-3.5 rounded-xl bg-white border border-slate-200 space-y-1.5 shadow-sm">
+                    <div className="flex items-center gap-2 text-emerald-900 font-bold">
+                      <span className="w-5 h-5 rounded-full bg-emerald-100 flex items-center justify-center text-xs">2</span>
+                      Consolidación Total de la Gratuidad en R10.5 ($ 41.501 M)
+                    </div>
+                    <p className="text-slate-600 leading-relaxed text-justify text-[11px]">
+                      En 2027 culmina formalmente la transición del antiguo Fondo FSE (R14 = $0 COP). La Nación unifica el giro directo bajo el rubro <strong>10.5 con $41.501.082.000 COP</strong>,
+                      representando un incremento neto del <strong>+5,21% (+2.055 M COP)</strong> frente al total consolidado de gratuidad de 2026.
+                    </p>
+                  </div>
+
+                  <div className="p-3.5 rounded-xl bg-white border border-slate-200 space-y-1.5 shadow-sm">
+                    <div className="flex items-center gap-2 text-amber-900 font-bold">
+                      <span className="w-5 h-5 rounded-full bg-amber-100 flex items-center justify-center text-xs">3</span>
+                      Aportes Nación R10.0 superan los $ 345.930 Millones
+                    </div>
+                    <p className="text-slate-600 leading-relaxed text-justify text-[11px]">
+                      El Recurso 10.0 se incrementa en <strong>+$ 31.148,14 M (+9,89%)</strong> para respaldar la masa salarial y prestacional de docentes y administrativos.
+                      Su participación sobre el total universitario escala al <strong>66,11%</strong>, consolidando la garantía financiera del Estado para la base operativa.
+                    </p>
+                  </div>
+
+                  <div className="p-3.5 rounded-xl bg-white border border-slate-200 space-y-1.5 shadow-sm">
+                    <div className="flex items-center gap-2 text-purple-900 font-bold">
+                      <span className="w-5 h-5 rounded-full bg-purple-100 flex items-center justify-center text-xs">4</span>
+                      Reactivación de Posgrados (+3,74%) vs Austeridad en Convenios
+                    </div>
+                    <p className="text-slate-600 leading-relaxed text-justify text-[11px]">
+                      Los Posgrados se recuperan alcanzando <strong>$ 47.171,16 M (+3,74%)</strong>, impulsados por matrículas en FESAD e Ingeniería.
+                      Por el contrario, los Convenios con derechos (R33) descienden a <strong>$ 19.393,93 M (-36,41%)</strong>, ratificando el mandato de austeridad y control estricto en la contratación de CPS.
+                    </p>
+                  </div>
+                </div>
+              </div>
 
             {/* SECCIÓN 4: CONCLUSIONES ESTRATÉGICAS Y DICTAMEN FINANCIERO */}
             <div className="space-y-4 report-section">
