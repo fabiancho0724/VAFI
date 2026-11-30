@@ -577,9 +577,19 @@ export function buildPresupuestoComparativo(
   const data2027 = data2027Param && data2027Param.length > 0 ? data2027Param : loadDefaultData().data2027;
   const total2025 = data2025.reduce((acc, it) => acc + it.valorInicial, 0);
   const total2026 = data2026.reduce((acc, it) => acc + it.valorInicial, 0);
+  const total2027 = data2027.reduce((acc, it) => acc + it.valorInicial, 0);
+
   const difAbsolutaTotal = total2026 - total2025;
   const crecimientoNominal = total2025 > 0 ? (difAbsolutaTotal / total2025) * 100 : 0;
   const crecimientoReal = (((1 + crecimientoNominal / 100) / (1 + ipcReferencia)) - 1) * 100;
+
+  const difAbsoluta2026_2027 = total2027 - total2026;
+  const crecimiento2026_2027Nominal = total2026 > 0 ? (difAbsoluta2026_2027 / total2026) * 100 : 0;
+  const crecimiento2026_2027Real = (((1 + crecimiento2026_2027Nominal / 100) / (1 + ipcReferencia)) - 1) * 100;
+
+  const difAbsolutaTrienal = total2027 - total2025;
+  const crecimientoTrienalNominal = total2025 > 0 ? (difAbsolutaTrienal / total2025) * 100 : 0;
+  const crecimientoTrienalReal = (((1 + crecimientoTrienalNominal / 100) / (1 + ipcReferencia)) - 1) * 100;
 
   let func2025 = 0;
   let func2026 = 0;
@@ -618,6 +628,11 @@ export function buildPresupuestoComparativo(
   const partInv25 = total2025 > 0 ? (inv2025 / total2025) * 100 : 0;
   const partInv26 = total2026 > 0 ? (inv2026 / total2026) * 100 : 0;
   const ppInv = partInv26 - partInv25;
+
+  const partFunc2025 = partFunc25;
+  const partFunc2026 = partFunc26;
+  const partInv2025 = partInv25;
+  const partInv2026 = partInv26;
 
   const componentesGenerales = [
     {
