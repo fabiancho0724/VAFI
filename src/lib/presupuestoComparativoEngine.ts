@@ -573,6 +573,7 @@ export function buildPresupuestoComparativo(
   data2027Param?: PresupuestoItem[],
   ipcReferencia = 0.052
 ): PresupuestoComparativoResult {
+  const ipcRate = ipcReferencia;
   const data2027 = data2027Param && data2027Param.length > 0 ? data2027Param : loadDefaultData().data2027;
   const total2025 = data2025.reduce((acc, it) => acc + it.valorInicial, 0);
   const total2026 = data2026.reduce((acc, it) => acc + it.valorInicial, 0);
