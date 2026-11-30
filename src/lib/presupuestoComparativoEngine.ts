@@ -287,6 +287,17 @@ export interface PresupuestoComparativoResult {
   ipcReferencia: number;
   totalRows2025: number;
   totalRows2026: number;
+  totalRows2027?: number;
+
+  total2027?: number;
+  difAbsoluta2026_2027?: number;
+  crecimiento2026_2027Nominal?: number;
+  crecimiento2026_2027Real?: number;
+  difAbsolutaTrienal?: number;
+  crecimientoTrienalNominal?: number;
+  crecimientoTrienalReal?: number;
+  data2027?: PresupuestoItem[];
+  analisisProyecto2027?: AnalisisProyecto2027;
 
   componentesGenerales: {
     nombre: string;
@@ -578,6 +589,10 @@ export function buildPresupuestoComparativo(
   const total2025 = data2025.reduce((acc, it) => acc + it.valorInicial, 0);
   const total2026 = data2026.reduce((acc, it) => acc + it.valorInicial, 0);
   const total2027 = data2027.reduce((acc, it) => acc + it.valorInicial, 0);
+
+  const totalRows2025 = data2025.length;
+  const totalRows2026 = data2026.length;
+  const totalRows2027 = data2027.length;
 
   const difAbsolutaTotal = total2026 - total2025;
   const crecimientoNominal = total2025 > 0 ? (difAbsolutaTotal / total2025) * 100 : 0;
@@ -2206,8 +2221,9 @@ export function buildPresupuestoComparativo(
     crecimientoNominal,
     crecimientoReal,
     ipcReferencia,
-    totalRows2025: data2025.length,
-    totalRows2026: data2026.length,
+    totalRows2025,
+    totalRows2026,
+    totalRows2027,
     componentesGenerales,
     funcionamientoVsInversion: {
       funcionamiento2025: func2025,
@@ -2249,7 +2265,6 @@ export function buildPresupuestoComparativo(
     analisisPosgrados,
     analisisInversionNorma,
     total2027,
-    totalRows2027,
     difAbsoluta2026_2027,
     crecimiento2026_2027Nominal,
     crecimiento2026_2027Real,
