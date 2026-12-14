@@ -8,17 +8,44 @@ from typing import Any, Dict, List, Optional
 QUANT_2 = Decimal("0.01")
 ZERO = Decimal("0.00")
 
-# Section 18 Preliminary Gross Import Controls (exact to the cent)
+# Section 4 & Section 18 Preliminary Gross Import Controls (exact to the cent from raw CSVs)
 CONTROL_TOTALS = {
     "ingresos": {
+        "aforo": Decimal("584523318802.95"),
         "oct": Decimal("57962976182.07"),
         "nov": Decimal("58686016433.97"),
+        "dic": Decimal("1323418138.43"),
     },
     "gastos": {
+        "apropiacion": Decimal("585003318802.95"),
+        "sep": Decimal("38888750580.89"),
         "oct": Decimal("39864134263.25"),
         "nov": Decimal("57926381561.59"),
+        "dic": Decimal("2208147257.03"),
+        "personal_apropiacion": Decimal("363198742136.80"),
+        "personal_sep": Decimal("27069502189.00"),
+        "personal_oct": Decimal("27429932836.00"),
+        "personal_nov": Decimal("39153082310.00"),
+        "personal_dic": Decimal("69967700.00"),
+        "personal_dic_proyectado": Decimal("76000000000.00"),
     },
 }
+
+# Section 14 Historical Treasury Reference Balances (subject to official bank statement reconciliation & ex-UNISALUD verification)
+REFERENCE_TREASURY_BALANCES = {
+    "global_bancos": {
+        "2026-10-29": Decimal("112486991250.86"),
+        "2026-10-31": Decimal("129879989440.92"),
+        "2026-11-30": Decimal("139484667136.95"),
+    },
+    "propios_y_funcionamiento": {
+        "2026-10-29": Decimal("61951661731.25"),
+        "2026-11-30": Decimal("88864805713.23"),
+    },
+}
+
+# Resources legally restricted / incompatible with payroll (2.1.1) and general functioning
+RESTRICTED_NON_PAYROLL_RESOURCES = {"12", "15", "16.0", "16.1", "16.2", "34", "40"}
 
 MONTH_ORDER = {
     "ene": 1, "feb": 2, "mar": 3, "abr": 4, "may": 5, "jun": 6,
@@ -132,6 +159,48 @@ class LongitudinalRecord:
 
 
 @dataclass
+class BudgetLineRecord:
+    """Line-level budget record (Valor aforo for INGRESO, Valor apropiacion for GASTO) without monthly duplication."""
+    line_id: str
+    source_file: str
+    source_line: int
+    vigencia: str
+    tipo_movimiento: str  # INGRESO | GASTO
+    unidad: str
+    seccion: str
+    codigo_presupuestal: str
+    recurso: str
+    concepto: str
+    valor_presupuestal: Decimal  # Valor aforo (INGRESO) or Valor apropiacion (GASTO)
+    valores_mensuales: Dict[str, Decimal] = field(default_factory=dict)
+    es_recurso_balance: bool = False
+    es_presupuesto_negativo: bool = False
+    es_duplicado_potencial: bool = False
+    estado_validacion: str = "Validado"
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "line_id": self.line_id,
+            "source_file": self.source_file,
+            "source_line": self.source_line,
+            "vigencia": self.vigencia,
+            "tipo_movimiento": self.tipo_movimiento,
+            "unidad": self.unidad,
+            "seccion": self.seccion,
+            "codigo_presupuestal": self.codigo_presupuestal,
+            "recurso": self.recurso,
+            "concepto": self.concepto,
+            "valor_presupuestal": float(q2(self.valor_presupuestal)),
+            "valor_presupuestal_exacto": str(q2(self.valor_presupuestal)),
+            "valores_mensuales": {k: float(q2(v)) for k, v in self.valores_mensuales.items()},
+            "es_recurso_balance": self.es_recurso_balance,
+            "es_presupuesto_negativo": self.es_presupuesto_negativo,
+            "es_duplicado_potencial": self.es_duplicado_potencial,
+            "estado_validacion": self.estado_validacion,
+        }
+
+
+@dataclass
 class FileDiagnostics:
     file_name: str
     tipo_movimiento: str
@@ -154,6 +223,15 @@ class FileDiagnostics:
     control_diff: Dict[str, str]
     reconciliation_bridge: List[Dict[str, Any]]
     audit_events: List[RawAuditEvent] = field(default_factory=list)
+    vigencia_metadata: str = "2026"
+    vigencia_source: str = "Columna CSV"
+    fecha_corte_efectiva: str = "No especificada (requiere confirmación documental)"
+    has_budget_column: bool = False
+    budget_column_name: str = ""
+    budget_sum_valid: str = "0.00"
+    budget_negative_rows: int = 0
+    unisalud_rows_excluded: int = 0
+    unisalud_exclusions: List[Dict[str, Any]] = field(default_factory=list)
 
     def to_dict(self) -> Dict[str, Any]:
         d = asdict(self)

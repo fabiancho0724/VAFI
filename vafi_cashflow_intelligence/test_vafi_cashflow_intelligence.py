@@ -131,5 +131,71 @@ class TestVafiCashFlowIntelligence(unittest.TestCase):
         self.assertIn(MANDATORY_OCT29_DISCLAIMER, ctx["oficio_7_parrafos"][1][1])
 
 
+class TestYearEndSufficiency2026(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        from vafi_cashflow_intelligence.year_end_sufficiency_engine import YearEndSufficiencyEngine
+
+        cls.base = Path(__file__).resolve().parent.parent / "public/data/cashflow_intelligence"
+        cls.engine = YearEndSufficiencyEngine()
+        cls.res = cls.engine.run_full_analysis(
+            ingresos_new_csv=cls.base / "Ingresos consolidados(1).csv",
+            gastos_new_csv=cls.base / "Gastos Mensuales(1).csv",
+            ingresos_old_csv=cls.base / "historico/Ingresos consolidados.csv",
+            gastos_old_csv=cls.base / "historico/Gastos Mensuales.csv",
+        )
+
+    def test_14_all_section_4_controls_reconciled_exactly(self):
+        self.assertTrue(self.res["controles_importacion"]["todos_controles_conciliados"])
+        self.assertEqual(self.res["controles_importacion"]["ingresos"]["unisalud_rows_excluded"], 1)
+        self.assertEqual(self.res["controles_importacion"]["gastos"]["unisalud_rows_excluded"], 0)
+        self.assertEqual(self.res["controles_importacion"]["ingresos"]["vigencia_metadata"], "2026")
+
+    def test_15_comparative_continuity_zero_diff_oct_nov(self):
+        comp = self.res["diagnostico_comparativo_fuentes"]
+        self.assertTrue(comp["ingresos"]["integridad_historica_preservada"])
+        self.assertTrue(comp["gastos"]["integridad_historica_preservada"])
+
+    def test_16_480m_gap_explained_100_percent_by_sgr(self):
+        b = self.res["explicacion_brecha_480m"]
+        self.assertEqual(b["diferencia_exacta"], 480000000.0)
+        self.assertEqual(b["recursos_equilibrados_al_centavo"], 21)
+        self.assertEqual(b["total_recursos_evaluados"], 22)
+        self.assertFalse(b["es_deficit_presupuestal"])
+        self.assertEqual(b["recursos_con_diferencia"][0]["recurso"], "15")
+
+    def test_17_december_payroll_76000m_no_double_count_and_zero_restricted(self):
+        nom = self.res["modelo_nomina_diciembre"]
+        self.assertEqual(nom["parametro_institucional_total_dic"], 76000000000.0)
+        self.assertEqual(nom["ejecutado_dic_al_corte"], 69967700.0)
+        self.assertEqual(nom["pendiente_proyectado_dic"], 75930032300.0)
+        self.assertTrue(nom["validacion_cero_apropiacion_restringidos"])
+        # Constant across all 3 scenarios
+        for k in ("conservador", "base", "favorable"):
+            self.assertEqual(self.res["escenarios_cierre"][k]["gastos_personal_dic_total"], 76000000000.0)
+
+    def test_18_reaforos_confirmed_4t_resources(self):
+        rea = self.res["reaforos"]
+        self.assertAlmostEqual(rea["total_exceso_4t_recurso"], 54931437.92, places=2)
+        recs = {r["recurso"] for r in rea["recursos_con_exceso_4t"]}
+        self.assertEqual(recs, {"16.2", "18"})
+
+    def test_19_25_indicators_and_9_agent_audit_block_when_unconciliated(self):
+        self.assertEqual(len(self.res["indicadores_25"]), 25)
+        self.assertEqual(len(self.res["auditoria_9_agentes"]), 9)
+        self.assertTrue(self.res["argumento_central_suficiencia"]["certificacion_automatica_bloqueada"])
+
+    def test_20_deliverable_files_generated_and_nonempty(self):
+        rep = Path(__file__).resolve().parent.parent / "reports/cashflow_intelligence"
+        for fn in [
+            "Informe_Tecnico_Cierre_2026_Suficiencia_UPTC.pdf",
+            "Informe_Editable_Cierre_2026_Suficiencia_UPTC.docx",
+            "Anexo_Financiero_Cierre_2026_Suficiencia_UPTC.xlsx",
+            "Respuesta_Derecho_Peticion_Actualizada_2026.md",
+        ]:
+            p = rep / fn
+            self.assertTrue(p.exists() and p.stat().st_size > 1000, f"Missing or empty: {fn}")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

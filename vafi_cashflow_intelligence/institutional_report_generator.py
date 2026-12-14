@@ -29,8 +29,8 @@ class InstitutionalReportGenerator:
         cfo = Agent00CFODirector()
         bundle = cfo.run_pipeline(ingresos_csv, gastos_csv)
         etl = Agent01ETLQuality()
-        ing_recs, _ = etl.process_file(ingresos_csv, "INGRESO")
-        gas_recs, _ = etl.process_file(gastos_csv, "GASTO")
+        ing_recs, _ = etl.process_file(ingresos_csv, "INGRESO", exclude_unisalud=False)
+        gas_recs, _ = etl.process_file(gastos_csv, "GASTO", exclude_unisalud=False)
         all_recs = ing_recs + gas_recs
 
         unisalud = [r for r in all_recs if "UNISALUD" in r.unidad.upper()]

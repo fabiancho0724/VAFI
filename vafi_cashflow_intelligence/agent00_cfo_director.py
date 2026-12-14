@@ -197,9 +197,11 @@ class Agent00CFODirector:
 if __name__ == "__main__":
     base = Path(__file__).resolve().parent.parent
     cfo = Agent00CFODirector()
+    ing_new = base / "public/data/cashflow_intelligence/Ingresos consolidados(1).csv"
+    gas_new = base / "public/data/cashflow_intelligence/Gastos Mensuales(1).csv"
     res = cfo.run_pipeline(
-        ingresos_csv=base / "public/data/cashflow_intelligence/Ingresos consolidados.csv",
-        gastos_csv=base / "public/data/cashflow_intelligence/Gastos Mensuales.csv",
+        ingresos_csv=ing_new if ing_new.exists() else base / "public/data/cashflow_intelligence/Ingresos consolidados.csv",
+        gastos_csv=gas_new if gas_new.exists() else base / "public/data/cashflow_intelligence/Gastos Mensuales.csv",
         export_dir=base / "reports/cashflow_intelligence",
     )
     print("=== VAFI CASH FLOW INTELLIGENCE SYSTEM — PIPELINE COMPLETE ===")

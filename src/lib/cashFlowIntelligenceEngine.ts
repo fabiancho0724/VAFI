@@ -10,7 +10,7 @@ export interface CompactCashFlowRecord {
   f: string;     // source file
   l: number;     // source line
   v: string;     // vigencia
-  m: string;     // mes_code (oct, nov, dic, ...)
+  m: string;     // mes_code (sep, oct, nov, dic, ...)
   t: 'I' | 'G';  // Ingreso / Gasto
   u: string;     // unidad
   s: string;     // seccion
@@ -21,6 +21,24 @@ export interface CompactCashFlowRecord {
   neg: boolean;
   dup: boolean;
   est: string;   // estado validacion
+}
+
+export interface CompactBudgetLine {
+  id: string;
+  f: string;
+  l: number;
+  t: 'I' | 'G';
+  u: string;
+  s: string;
+  c: string;
+  r: string;
+  n: string;
+  bCents: number; // Valor aforo (I) or Valor apropiacion (G) in exact integer cents
+  mCents: Record<string, number>; // sep, oct, nov, dic in exact integer cents
+  bal: boolean;   // Recursos del balance (1.2.10.*)
+  negB: boolean;  // Negative aforo/apropiacion
+  dup: boolean;
+  st: string;
 }
 
 export interface ResourceNormativeRule {
@@ -133,8 +151,25 @@ export const DEFAULT_TREASURY_INPUT: TreasuryInputParams = {
 };
 
 export const CONTROL_TOTALS_CENTS = {
-  ingresos: { oct: 5796297618207, nov: 5868601643397 },
-  gastos: { oct: 3986413426325, nov: 5792638156159 },
+  ingresos: {
+    aforo: 58452331880295,
+    oct: 5796297618207,
+    nov: 5868601643397,
+    dic: 132341813843,
+  },
+  gastos: {
+    apropiacion: 58500331880295,
+    sep: 3888875058089,
+    oct: 3986413426325,
+    nov: 5792638156159,
+    dic: 220814725703,
+    personalApropiacion: 36319874213680,
+    personalSep: 2706950218900,
+    personalOct: 2742993283600,
+    personalNov: 3915308231000,
+    personalDic: 6996770000,
+    personalDicProyectado: 7600000000000,
+  },
 };
 
 export const MONTH_ORDER: Record<string, number> = {
@@ -571,16 +606,45 @@ function splitCsvLine(line: string, delim: string): string[] {
 export function parseUploadedCashFlowCSV(
   buffer: ArrayBuffer,
   fileName: string,
-  tipo: 'I' | 'G'
-): { records: CompactCashFlowRecord[]; summary: { encoding: string; delimiter: string; months: string[]; validRows: number; excludedTotals: number; negatives: number } } {
+  tipo: 'I' | 'G',
+  excludeUnisalud = true
+): {
+  records: CompactCashFlowRecord[];
+  budgetLines: CompactBudgetLine[];
+  summary: {
+    encoding: string;
+    delimiter: string;
+    months: string[];
+    validRows: number;
+    excludedTotals: number;
+    excludedUnisalud: number;
+    negatives: number;
+    hasBudgetCol: boolean;
+    budgetSumCents: number;
+  };
+} {
   const bytes = new Uint8Array(buffer);
   const { encoding, text } = decodeBytesAuto(bytes);
   const lines = text.split(/\r?\n/).filter((l) => l.length > 0);
   if (lines.length < 2) {
-    return { records: [], summary: { encoding, delimiter: ';', months: [], validRows: 0, excludedTotals: 0, negatives: 0 } };
+    return {
+      records: [],
+      budgetLines: [],
+      summary: {
+        encoding,
+        delimiter: ';',
+        months: [],
+        validRows: 0,
+        excludedTotals: 0,
+        excludedUnisalud: 0,
+        negatives: 0,
+        hasBudgetCol: false,
+        budgetSumCents: 0,
+      },
+    };
   }
   const sample = lines.slice(0, 5).join('\n');
-  const delimiter = (sample.split(';').length >= sample.split(',').length) ? ';' : ',';
+  const delimiter = sample.split(';').length >= sample.split(',').length ? ';' : ',';
   const headers = splitCsvLine(lines[0], delimiter).map((h) => h.trim());
   const norm = (h: string) => h.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 
@@ -590,6 +654,10 @@ export function parseUploadedCashFlowCSV(
 
   headers.forEach((h, idx) => {
     const hn = norm(h);
+    if (hn.includes('aforo') || hn.includes('apropiacion')) {
+      colMap.presup = idx;
+      return;
+    }
     const mm = hn.match(monthRe);
     if (mm && (hn.includes('valor') || hn.length <= 12)) {
       monthCols.push({ idx, code: mm[1].toLowerCase() });
@@ -604,30 +672,42 @@ export function parseUploadedCashFlowCSV(
   });
 
   const records: CompactCashFlowRecord[] = [];
+  const budgetLines: CompactBudgetLine[] = [];
   let validRows = 0;
   let excludedTotals = 0;
+  let excludedUnisalud = 0;
   let negatives = 0;
+  let budgetSumCents = 0;
+  const hasBudgetCol = colMap.presup !== undefined;
 
   for (let i = 1; i < lines.length; i++) {
     const cols = splitCsvLine(lines[i], delimiter);
     if (cols.every((c) => !c.trim())) continue;
-    const vig = (cols[colMap.vig] || '').trim();
+    const vig = colMap.vig !== undefined ? (cols[colMap.vig] || '').trim() : '2026';
     const uni = (cols[colMap.uni] || '').trim();
     const sec = colMap.sec !== undefined ? (cols[colMap.sec] || '').trim() : (tipo === 'I' ? 'NO APLICA (INGRESOS)' : '');
     const cod = (cols[colMap.cod] || '').trim();
     const rec = (cols[colMap.rec] || '').trim();
     const con = (cols[colMap.con] || '').trim();
+    const bCents = hasBudgetCol ? parseCurrencyToCents(cols[colMap.presup] || '') : 0;
 
     const vals = monthCols.map((mc) => ({ code: mc.code, cents: parseCurrencyToCents(cols[mc.idx] || '') }));
-    const allKeysEmpty = !vig && !uni && !cod && !rec && !con;
-    const anyNonZero = vals.some((v) => v.cents !== 0);
+    const allKeysEmpty = !uni && !cod && !rec && !con;
+    const anyNonZero = vals.some((v) => v.cents !== 0) || bCents !== 0;
     if ((allKeysEmpty && anyNonZero) || `${uni} ${con}`.toUpperCase().includes('TOTAL GENERAL')) {
       excludedTotals++;
       continue;
     }
+    if (excludeUnisalud && (uni.toUpperCase().includes('UNISALUD') || sec.toUpperCase().includes('UNISALUD'))) {
+      excludedUnisalud++;
+      continue;
+    }
     validRows++;
-    if (vals.some((v) => v.cents < 0)) negatives++;
+    budgetSumCents += bCents;
+    if (vals.some((v) => v.cents < 0) || bCents < 0) negatives++;
+    const mCents: Record<string, number> = {};
     vals.forEach((v) => {
+      mCents[v.code] = v.cents;
       records.push({
         id: `${tipo}-${i + 1}-${v.code}`,
         f: fileName,
@@ -646,23 +726,45 @@ export function parseUploadedCashFlowCSV(
         est: v.cents < 0 ? 'Validado con observaciones' : 'Validado',
       });
     });
+    budgetLines.push({
+      id: `${tipo}-LINE-${i + 1}`,
+      f: fileName,
+      l: i + 1,
+      t: tipo,
+      u: uni || 'SIN UNIDAD',
+      s: sec || 'SIN SECCIÓN',
+      c: cod || 'SIN CÓDIGO',
+      r: rec || 'SIN RECURSO',
+      n: con || 'SIN CONCEPTO',
+      bCents,
+      mCents,
+      bal: cod.startsWith('1.2.10'),
+      negB: bCents < 0,
+      dup: false,
+      st: bCents < 0 || vals.some((v) => v.cents < 0) ? 'Validado con observaciones' : 'Validado',
+    });
   }
 
   return {
     records,
+    budgetLines,
     summary: {
       encoding,
       delimiter,
       months: monthCols.map((m) => m.code),
       validRows,
       excludedTotals,
+      excludedUnisalud,
       negatives,
+      hasBudgetCol,
+      budgetSumCents,
     },
   };
 }
 
 export function getInitialDataset(): {
   records: CompactCashFlowRecord[];
+  budgetLines: CompactBudgetLine[];
   diagnostics: any;
   generatedAt: string;
 } {
