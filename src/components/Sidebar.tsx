@@ -18,7 +18,8 @@ import {
   Layers,
   Clock,
   Scale,
-  BrainCircuit
+  BrainCircuit,
+  FileCheck2
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -53,6 +54,7 @@ export function Sidebar({ currentScreen, onNavigate }: SidebarProps) {
         {screen === 'dashboard' ? 'Tablero' :
          screen === 'caja-hoy' ? 'Informe de Caja' :
          screen === 'inteligencia-caja' ? 'Inteligencia de Caja' :
+         screen === 'informe-flujo-caja' ? 'Informes → Flujo de Caja' :
          screen === 'historical' ? 'Histórico' :
          screen === 'nomina' ? 'Nómina' :
          screen === 'posgrados' ? 'Posgrados' :
@@ -99,6 +101,7 @@ export function Sidebar({ currentScreen, onNavigate }: SidebarProps) {
         <IconWrapper icon={LayoutDashboard} screen="dashboard" />
         <IconWrapper icon={Banknote} screen="caja-hoy" />
         <IconWrapper icon={BrainCircuit} screen="inteligencia-caja" />
+        <IconWrapper icon={FileCheck2} screen="informe-flujo-caja" />
         <IconWrapper icon={LineChart} screen="historical" />
         <IconWrapper icon={Users} screen="nomina" />
         <IconWrapper icon={GraduationCap} screen="posgrados" />

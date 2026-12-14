@@ -114,6 +114,22 @@ class TestVafiCashFlowIntelligence(unittest.TestCase):
         self.assertEqual(tes["disponibilidad_6_niveles"]["5_disponibilidad_juridicamente_compatible"], 680.0)
         self.assertEqual(tes["disponibilidad_6_niveles"]["6_disponibilidad_operativa_neta"], 430.0)
 
+    def test_13_institutional_report_excludes_unisalud_and_preserves_oct29_integrity(self):
+        from vafi_cashflow_intelligence.institutional_report_generator import (
+            InstitutionalReportGenerator,
+            MANDATORY_OCT29_DISCLAIMER,
+        )
+
+        gen = InstitutionalReportGenerator()
+        ctx = gen.build_context(ING_CSV, GAS_CSV)
+        self.assertEqual(ctx["unisalud_excluidos_count"], 2)
+        self.assertEqual(ctx["oct_ing"], CONTROL_TOTALS["ingresos"]["oct"])
+        self.assertEqual(ctx["nov_ing"], CONTROL_TOTALS["ingresos"]["nov"])
+        self.assertEqual(ctx["oct_gas"], CONTROL_TOTALS["gastos"]["oct"])
+        self.assertEqual(ctx["nov_gas"], CONTROL_TOTALS["gastos"]["nov"])
+        self.assertEqual(len(ctx["oficio_7_parrafos"]), 7)
+        self.assertIn(MANDATORY_OCT29_DISCLAIMER, ctx["oficio_7_parrafos"][1][1])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

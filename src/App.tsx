@@ -83,7 +83,8 @@ export default function App() {
       <Layout currentScreen={currentScreen} onNavigate={handleNavigate}>
         {currentScreen === 'dashboard' && <DashboardScreen onNavigate={handleNavigate} />}
         {currentScreen === 'caja-hoy' && <CajaHoyScreen onNavigate={handleNavigate} />}
-        {currentScreen === 'inteligencia-caja' && <CashFlowIntelligenceScreen />}
+        {currentScreen === 'inteligencia-caja' && <CashFlowIntelligenceScreen key="inteligencia" initialTab="m1_resumen" />}
+        {currentScreen === 'informe-flujo-caja' && <CashFlowIntelligenceScreen key="informe-institucional" initialTab="m11_informe_institucional" />}
         {currentScreen === 'predictive' && <PredictiveScreen onNavigate={handleNavigate} />}
         {(currentScreen === 'cashflow' || currentScreen === 'tesoreria') && (
           <CashFlowScreen

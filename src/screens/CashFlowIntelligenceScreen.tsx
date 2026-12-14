@@ -15,6 +15,7 @@ import {
 import {
   Activity,
   AlertTriangle,
+  BookOpen,
   Bot,
   Building2,
   Coins,
@@ -57,6 +58,7 @@ import {
   TreasuryPanel,
 } from '../components/cashflow_intelligence/RisksTreasuryQualityPanels';
 import { CentavitoCopilotAndReportsPanel } from '../components/cashflow_intelligence/CentavitoCopilotAndReportsPanel';
+import { InstitutionalReportPanel } from '../components/cashflow_intelligence/InstitutionalReportPanel';
 
 type ModuleTab =
   | 'm1_resumen'
@@ -68,7 +70,8 @@ type ModuleTab =
   | 'm7_riesgos'
   | 'm8_tesoreria'
   | 'm9_calidad'
-  | 'm10_centavito';
+  | 'm10_centavito'
+  | 'm11_informe_institucional';
 
 const TABS: { id: ModuleTab; label: string; short: string; icon: any }[] = [
   { id: 'm1_resumen', label: '1. Resumen Ejecutivo', short: '1. Resumen', icon: Activity },
@@ -81,16 +84,17 @@ const TABS: { id: ModuleTab; label: string; short: string; icon: any }[] = [
   { id: 'm8_tesoreria', label: '8. Conciliación Tesorería', short: '8. Tesorería', icon: Landmark },
   { id: 'm9_calidad', label: '9. Calidad y Auditoría', short: '9. Calidad', icon: Database },
   { id: 'm10_centavito', label: 'CENTAVITO e Informes', short: 'CENTAVITO', icon: Bot },
+  { id: 'm11_informe_institucional', label: 'Informe Flujo de Caja Institucional (4T)', short: 'Informe 4T', icon: BookOpen },
 ];
 
-export function CashFlowIntelligenceScreen() {
+export function CashFlowIntelligenceScreen({ initialTab = 'm1_resumen' }: { initialTab?: ModuleTab } = {}) {
   const initialData = useMemo(() => getInitialDataset(), []);
   const [records, setRecords] = useState<CompactCashFlowRecord[]>(initialData.records);
   const [diagnostics, setDiagnostics] = useState<any>(initialData.diagnostics);
   const [filters, setFilters] = useState<CashFlowFilters>(DEFAULT_FILTERS);
   const [decParams, setDecParams] = useState<December2026SimParams>(DEFAULT_DEC_PARAMS);
   const [treasuryInput, setTreasuryInput] = useState<TreasuryInputParams>(DEFAULT_TREASURY_INPUT);
-  const [activeTab, setActiveTab] = useState<ModuleTab>('m1_resumen');
+  const [activeTab, setActiveTab] = useState<ModuleTab>(initialTab);
   const [showFilters, setShowFilters] = useState(false);
   const [uploadStatus, setUploadStatus] = useState<string | null>(null);
   const [drillDown, setDrillDown] = useState<{ title: string; subtitle?: string; rows: CompactCashFlowRecord[] } | null>(null);
@@ -746,6 +750,17 @@ export function CashFlowIntelligenceScreen() {
       {/* ================= COPILOTO CENTAVITO & INFORMES ================= */}
       {activeTab === 'm10_centavito' && (
         <CentavitoCopilotAndReportsPanel result={result} filters={filters} />
+      )}
+
+      {/* ================= INFORME DE FLUJO DE CAJA INSTITUCIONAL (4T 2026) ================= */}
+      {activeTab === 'm11_informe_institucional' && (
+        <InstitutionalReportPanel
+          allRecords={records}
+          baseEngineResult={result}
+          decParams={decParams}
+          treasuryInput={treasuryInput}
+          onOpenDrillDown={openDrillDown}
+        />
       )}
 
       {/* DRILL-DOWN MODAL */}
