@@ -17,7 +17,8 @@ import {
   Award,
   Layers,
   Clock,
-  Scale
+  Scale,
+  BrainCircuit
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -51,6 +52,7 @@ export function Sidebar({ currentScreen, onNavigate }: SidebarProps) {
       {!isThin && <span className="text-sm">
         {screen === 'dashboard' ? 'Tablero' :
          screen === 'caja-hoy' ? 'Informe de Caja' :
+         screen === 'inteligencia-caja' ? 'Inteligencia de Caja' :
          screen === 'historical' ? 'Histórico' :
          screen === 'nomina' ? 'Nómina' :
          screen === 'posgrados' ? 'Posgrados' :
@@ -96,6 +98,7 @@ export function Sidebar({ currentScreen, onNavigate }: SidebarProps) {
       <nav className={cn('flex flex-col', isThin ? 'gap-8 flex-1' : 'gap-1 px-2 flex-1')}>
         <IconWrapper icon={LayoutDashboard} screen="dashboard" />
         <IconWrapper icon={Banknote} screen="caja-hoy" />
+        <IconWrapper icon={BrainCircuit} screen="inteligencia-caja" />
         <IconWrapper icon={LineChart} screen="historical" />
         <IconWrapper icon={Users} screen="nomina" />
         <IconWrapper icon={GraduationCap} screen="posgrados" />

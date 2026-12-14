@@ -8,6 +8,7 @@ import {
 const MODULES = [
   { id: 'dashboard', icon: BarChart3, title: 'Consolidado', desc: 'Resumen financiero, cumplimiento de aforos y ejecución.' },
   { id: 'caja-hoy', icon: Coins, title: 'Caja HOY', desc: 'Conciliación presupuestal y tesoral, 85 cuentas bancarias, cobertura de obligaciones y equilibrio UPTC.' },
+  { id: 'inteligencia-caja', icon: Activity, title: 'Inteligencia de Caja (CFO)', desc: 'Sistema multiagente determinístico de flujo de caja: 9 módulos, simulador Dic 2026, 14 pruebas de estrés, matriz de riesgos y Copiloto CENTAVITO.' },
   { id: 'historical', icon: LineChart, title: 'Histórico', desc: 'Evolución de ingresos y gastos en periodos anteriores.' },
   { id: 'nomina', icon: Users, title: 'Nómina', desc: 'Análisis de personal, salarios y prestaciones.' },
   { id: 'posgrados', icon: GraduationCap, title: 'Posgrados', desc: 'Matrículas, flexibilización y programas.' },
@@ -63,6 +64,7 @@ export function CoverScreen({ onNavigate }: { onNavigate: (s: string) => void })
           <nav className="hidden md:flex items-center gap-6">
             <button onClick={() => onNavigate('dashboard')} className="text-xs font-mono text-on-surface-variant hover:text-white transition-colors uppercase tracking-wider cursor-pointer">Tablero</button>
             <button onClick={() => onNavigate('caja-hoy')} className="text-xs font-mono text-[#ffcc29] font-bold hover:text-white transition-colors uppercase tracking-wider cursor-pointer">Caja HOY</button>
+            <button onClick={() => onNavigate('inteligencia-caja')} className="text-xs font-mono text-[#38bdf8] font-bold hover:text-white transition-colors uppercase tracking-wider cursor-pointer">Inteligencia Caja</button>
             <button onClick={() => onNavigate('historical')} className="text-xs font-mono text-on-surface-variant hover:text-white transition-colors uppercase tracking-wider cursor-pointer">Histórico</button>
             <button onClick={() => onNavigate('predictive')} className="text-xs font-mono text-on-surface-variant hover:text-white transition-colors uppercase tracking-wider cursor-pointer">Proyecciones</button>
             <button onClick={() => onNavigate('assistant')} className="text-xs font-mono text-on-surface-variant hover:text-white transition-colors uppercase tracking-wider cursor-pointer">CENTAVO</button>
