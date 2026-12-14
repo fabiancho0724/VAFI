@@ -1,31 +1,27 @@
-# 05 — DIAGNÓSTICO COMPARATIVO DE FUENTES, METODOLOGÍA, FÓRMULAS Y REGISTRO DE VALIDACIONES (CIERRE 2026)
+# DIAGNÓSTICO INTEGRAL ENE–DIC 2026, REAFOROS Y SUFICIENCIA FINANCIERA — VAFI UPTC
 
-## 1. Diagnóstico Comparativo de Fuentes CSV
-- **Ingresos:** `historico/Ingresos consolidados.csv` (MacRoman, oct–nov) → `Ingresos consolidados(1).csv` (UTF-8 BOM, `Valor aforo`, `oct`, `nov`, `dic`; vigencia `2026` como metadato). **Diferencia en Oct y Nov: `$0,00` (continuidad exacta).** 1 fila UNISALUD excluida y documentada (línea 117, `$0,00`).
-- **Gastos:** `historico/Gastos Mensuales.csv` (MacRoman, oct–nov + fila total 1967) → `Gastos Mensuales(1).csv` (UTF-8 BOM, `Valor apropiacion`, `sep`, `oct`, `nov`, `dic`; fila total eliminada en origen). **Diferencia en Oct y Nov: `$0,00` (continuidad exacta).** 0 filas UNISALUD.
+## 1. Resumen de Cifras Verificadas (Precisión Decimal)
+- **Aforo vigente total (ex-UNISALUD):** $584.523.318.802,95 (incluye $27.956,6 M de recursos del balance).
+- **Recaudo acumulado Ene–Dic:** $537.321.297.466,96 (**91.92%** total; **96.54%** sobre ingresos corrientes ex-balance).
+- **Apropiación vigente total:** $585.003.318.802,95 (diferencia de $480.000.000,00 = 100% `PRESUPUESTO - SGR`, Recurso 15).
+- **Gastos acumulados Ene–Dic:** $484.159.861.549,24 (**82.76%**; saldo de apropiación $100.843,5 M).
+- **Exclusión documentada UNISALUD:** Línea 117 de `Ingresos Flujo.csv` (`03 - UNISALUD`, R31, **$4.554.705,00** en agosto).
+- **Personal 2.1.1 diciembre:** Parámetro VAFI $76.000.000.000,00 − $69.967.700,00 registrados = **$75.930.032.300,00** pendientes. Saldo apropiación 2.1.1 = **$73.852.761.178,80** → brecha presupuestal exacta en 2.1.1 de **$2.077.271.121,20**.
+- **Reaforos materializados anuales (7 recursos):** **$17.655.282.930,73** ($17.429,7 M en fuentes compatibles: R32, R14, R10.0, R18) + **103 rubros con aforo $0** ($67.899,8 M).
+- **Cobertura de nómina (Sección 12):** Inmediata **117.04%** | Con ingresos confirmados **117.04%**.
 
-## 2. Explicación Forense de la Diferencia de $480.000.000,00
-La diferencia exacta de $480.000.000,00 entre la apropiación total de gastos ($585.003.318.802,95) y el aforo total de ingresos ($584.523.318.802,95) NO corresponde a un déficit presupuestal de la vigencia ordinaria 2026. De los 22 recursos analizados, 21 están equilibrados al centavo ($0,00 de diferencia). El 100% de la diferencia se explica en el Recurso 15 (Sistema General de Regalías — SGR), donde la unidad 'PRESUPUESTO - SGR' (línea 262 de Gastos Mensuales(1).csv, código 2.3.3.04.05.002) registra una apropiación bienal de $480.000.000,00 sin contrapartida de aforo anual en Ingresos consolidados(1).csv (cuyo rubro SGR 1.1.02.06.002.01.03.00 figura en $0,00). Excluyendo PRESUPUESTO - SGR, el presupuesto anual 2026 está equilibrado exactamente en $584.523.318.802,95.
+## 2. Verificación Forense de la Naturaleza de los Gastos
+En enero de 2026 Gastos Flujo.csv registra $88.736,3 M, concentrando $72.239,3 M en 2.1.2 (44,6% de su apropiación anual) y $10.658,8 M en 2.3, mientras nómina 2.1.1 fue $5.793,7 M. Este patrón demuestra constitución temprana de compromisos/contratos anuales y NO exclusivamente pagos bancarios efectivos en enero. En consecuencia, el flujo derivado de los CSV se clasifica como aproximación presupuestal y no sustituye un estado certificado de pagos de Tesorería.
 
-## 3. Fórmulas Exactas Implementadas (Decimal / Centavos Enteros)
-- **Diferencial mensual:** `Ingresos reportados − Gastos reportados`
-- **Reaforo potencial efectivo (Situación A):** `max(0, Recaudo efectivo acumulado − Aforo vigente)`
-- **Reaforo potencial proyectado (Situación B):** `max(0, Recaudo total proyectado − Aforo vigente)`
-- **Gastos de personal pendientes dic (anti-doble conteo):** `max(0, $76.000.000.000,00 − $69.967.700,00) = $75.930.032.300,00`
-- **Disponibilidad compatible:** `Saldo efectivo tesorería − Recursos incompatibles (R12, R15, R16.*, R34, R40) − Afectaciones verificadas`
-- **Cobertura inmediata:** `(Disponibilidad compatible / Obligaciones exigibles compatibles) × 100`
-- **Brecha de liquidez:** `max(0, Obligaciones exigibles + Reserva mínima − Recursos disponibles compatibles)`
-- **Recursos del balance (1.2.10.*):** `$27.956.627.235,76` aislados para impedir doble conteo con saldos iniciales bancarios.
-
-## 4. Registro de Validaciones y Limitaciones (Auditoría de 9 Agentes)
+## 3. Auditoría Multiagente (9 Agentes)
 | Agente | Estado | Hallazgo |
 |---|---|---|
-| 1. Agente de Ingeniería de Datos | Validado | CSV actualizados cargados en UTF-8 BOM (Ingresos: 259 filas válidas, 1 fila UNISALUD en $0 excluida; Gastos: 1965 filas válidas, 0 UNISALUD). Continuidad exacta ($0,00 diff) en Oct y Nov frente a versión anterior. |
-| 2. Agente Presupuestal | Validado con observaciones | 21 de 22 recursos equilibrados al centavo; brecha exacta de $480,00 M explicada 100% por PRESUPUESTO - SGR (R15). Identificados 2 recursos con exceso 4T sobre aforo (R18: $44,26 M; R16.2: $10,68 M) y 27 filas con apropiación negativa en R32/R35. Falta ejecución acumulada anual Ene–Sep. |
-| 3. Agente Financiero | Validado con observaciones | Proyección de cierre estructurada sin inventar recaudos ni asumir ejecución automática del 100%. Recursos del balance ($27.956,63 M) aislados para evitar doble conteo. |
-| 4. Agente de Nómina | Validado | Parámetro $76.000,00 M fijado como constante prioritaria en los 3 escenarios; descontados $69,97 M ejecutados en dic (saldo pendiente exacto: $75.930,03 M). 100% de apropiación 2.1.1 ($363.198,74 M) en 15 fuentes compatibles y $0 en restringidos. |
-| 5. Agente de Tesorería | Pendiente de conciliación | Incorporadas referencias reportadas (Global 30-nov: $139.484,7 M; Propios/Func 30-nov: $88.864,8 M), pero falta estado oficial de bancos por recurso/cuenta y confirmación documental de exclusión UNISALUD. |
-| 6. Agente Normativo | Validado con observaciones | Restricciones de R12, R15, R16.*, R34 y R40 bloqueadas para nómina. El Proyecto de Acuerdo CSU de facultades al Rector figura como 'Pendiente de acto administrativo definitivo'. |
-| 7. Agente Estadístico | Validado | Proyección determinística con jerarquía de 5 niveles; cero extrapolaciones estadísticas indebidas sobre 3–4 observaciones mensuales. Parámetro $76.000 M no sustituido por promedios históricos. |
-| 8. Agente Auditor | Validado con observaciones | Identidades aritméticas verificadas al centavo con Decimal contra los 15 controles de la Sección 4. Certificación automática definitiva de suficiencia condicionada hasta cargar ejecución acumulada anual, conciliación bancaria oficial por recurso y cuentas por pagar no laborales. |
-| 9. Agente Director Financiero (CFO) | Suficiencia Condicionada a Soportes Pendientes | La referencia de recursos propios y funcionamiento al 30-nov ($88.864,8 M) cubre 117.04% del saldo pendiente de nómina diciembre ($75.930,0 M), con margen preliminar de $12.934,8 M antes de otras obligaciones contractuales de funcionamiento. La certificación definitiva de suficiencia integral queda condicionada a conciliar extractos bancarios por fuente, verificar cuentas por pagar 2.1.2/2.3 y confirmar el acto administrativo del CSU. |
+| 1. Agente de Ingeniería de Datos | Validado | CSV Ene–Dic 2026 cargados en UTF-8 BOM (Ingresos Flujo.csv: 259 filas válidas, 1 fila UNISALUD excluida con $4.554.705,00 en agosto; Gastos Flujo.csv: 1965 filas válidas). 12/12 meses conciliados al centavo ($0,00 diff) y continuidad exacta en Sep, Oct, Nov y Dic frente a versión anterior. |
+| 2. Agente Presupuestal | Validado con observaciones | 21/22 recursos equilibrados al centavo; brecha de $480,00 M explicada 100% por PRESUPUESTO - SGR (R15). Con serie anual Ene–Dic se verifican 7 recursos con reaforo materializado por $17.655,3 M ($17.429,7 M en fuentes compatibles) y 103 rubros con aforo $0 y recaudo positivo ($67.899,8 M). |
+| 3. Agente Financiero | Validado con observaciones | Recaudo anual Ene–Dic: $537.321,3 M (91.92% del aforo total; 96.54% sin recursos del balance de $27.956,6 M). Gastos anuales Ene–Dic: $484.159,9 M (82.76%). Diferencial presupuestal acumulado: $53.161,4 M. |
+| 4. Agente de Nómina | Validado con observaciones | Parámetro $76.000,00 M fijado como constante prioritaria (pendiente neto dic: $75.930,0 M). Ejecución anual 2.1.1: $289.346,0 M / $363.198,7 M (79,67%), dejando saldo de apropiación de $73.852,8 M → brecha presupuestal exacta en 2.1.1 de $2.077,3 M, cubrible presupuestalmente con reaforo materializado de R10.0 ($2.331,1 M) vía Acuerdo CSU. |
+| 5. Agente de Tesorería | Pendiente de conciliación | Referencias incorporadas (29-oct: $112.487,0 M; 31-oct: $129.880,0 M; 30-nov: $139.484,7 M; Propios/Func 30-nov: $88.864,8 M). El pico de enero en 2.1.2 ($72.239 M) confirma que los gastos CSV reflejan compromisos/obligaciones y no solo pagos bancarios. Falta extracto oficial bancario por recurso y confirmación documental ex-UNISALUD. |
+| 6. Agente Normativo | Validado con observaciones | Restricciones de R12, R15, R16.*, R34 y R40 bloqueadas para nómina. Proyecto de Acuerdo CSU de facultades al Rector en diciembre figura como 'Pendiente de acto administrativo definitivo'. |
+| 7. Agente Estadístico | Validado | Serie mensual completa Ene–Dic reconstruida con clasificación de 5 niveles de certeza para ingresos de diciembre; parámetro $76.000 M de nómina preservado sin extrapolación estadística. |
+| 8. Agente Auditor | Validado con observaciones | Identidades aritméticas verificadas al centavo con Decimal sobre los 12 meses. Certificación definitiva condicionada a conciliación bancaria oficial por fuente, cuentas por pagar 2.1.2/2.3 y acto CSU. |
+| 9. Agente Director Financiero (CFO) | Suficiencia Condicionada a Soportes Pendientes | Cobertura inmediata de nómina (Propios/Func 30-nov $88.864,8 M vs $75.930,0 M): 117.04% (margen $12.934,8 M antes de otras obligaciones). Cobertura con ingresos confirmados: 117.04%. En el plano presupuestal, la brecha de apropiación en 2.1.1 ($2.077,3 M) requiere formalizar el Acuerdo CSU usando los reaforos ya materializados. |

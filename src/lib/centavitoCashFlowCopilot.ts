@@ -64,11 +64,11 @@ export function answerCashFlowCopilotQuestion(
   const q = question.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
   const periodo = `${res.activeMonths.map((m) => MONTH_LABELS[m] || m).join(' – ')} 2026 (n=${res.activeMonths.length} meses observados)`;
   const filtrosTxt = summarizeActiveFilters(filters);
-  const fuenteBase = 'Ingresos consolidados(1).csv (259 filas ex-UNISALUD) y Gastos Mensuales(1).csv (1.965 filas válidas)';
+  const fuenteBase = 'Ingresos Flujo.csv (259 filas ex-UNISALUD; Ene–Dic 2026) y Gastos Flujo.csv (1.965 filas válidas; Ene–Dic 2026)';
   const estadoVal = res.tesoreria.tieneEstadoBancos
     ? 'Validado con conciliación bancaria'
     : 'Validado presupuestalmente / Pendiente de conciliación bancaria oficial por fuente';
-  const baseLimit = 'Los CSV cubren Oct–Dic (ingresos) y Sep–Dic (gastos); falta ejecución acumulada Ene–Sep, extractos bancarios conciliados por recurso y acto administrativo definitivo del CSU.';
+  const baseLimit = 'Los CSV cubren la serie anual completa Ene–Dic 2026 (diciembre parcial); falta extracto bancario oficial conciliado por recurso, separación compromisos vs pagos efectivos y acto administrativo definitivo del CSU.';
 
   const sOct = res.serieMensual.find((s) => s.mes === 'oct');
   const sNov = res.serieMensual.find((s) => s.mes === 'nov');
@@ -106,22 +106,22 @@ export function answerCashFlowCopilotQuestion(
       id: `ans-${Date.now()}`,
       pregunta: question,
       respuesta:
-        'Aun analizando exclusivamente el cuarto trimestre (oct–dic), ya se identifican 2 recursos cuyo recaudo efectivo supera el aforo anual reportado: ' +
-        'R18 Artículo 87 CESU (recaudo 4T $472,03 M vs aforo $427,78 M -> exceso efectivo $44,26 M) y R16.2 Inversión PFC (rendimientos $10,68 M vs aforo $0,00), ' +
-        'además de 56 rubros individuales con exceso en 4T (separando los convenios R33 cuyo aforo está consolidado por unidad). ' +
-        'El Proyecto de Acuerdo ante el H. Consejo Superior Universitario busca facultar al Rector en diciembre de 2026 para efectuar traslados, adiciones y reducciones de cierre. ' +
-        'Debe recordarse que un traslado armoniza apropiaciones pero NO crea efectivo nuevo en bancos, y que el acuerdo permanece pendiente de validación documental del acto administrativo definitivo.',
+        'Con la serie anual completa enero–diciembre (Ingresos Flujo.csv), se verifican 7 recursos cuyo recaudo acumulado supera el aforo vigente por $17.655,28 M ' +
+        '($17.429,67 M en fuentes compatibles: R32 Extensión +$9.627,90 M, R14 FSE/Gratuidad +$3.853,37 M, R10.0 Aportes Nación +$2.331,07 M y R18 Art. 87 CESU +$1.617,33 M; más R15/R16.1/R16.2 por $225,62 M), ' +
+        'además de 143 rubros individuales con exceso (de los cuales 103 tienen aforo $0 y recaudaron $67.899,77 M). ' +
+        'El Proyecto de Acuerdo ante el H. Consejo Superior Universitario busca delegar en el Rector durante diciembre de 2026 la facultad de realizar traslados, adiciones y reducciones de cierre —incluyendo la cobertura presupuestal de la brecha de $2.077,27 M en apropiación 2.1.1—. ' +
+        'Debe recordarse que un reaforo o traslado armoniza el presupuesto pero NO crea efectivo nuevo en bancos, y que el acuerdo permanece pendiente de acto administrativo definitivo.',
       cifrasUtilizadas: [
-        { label: 'Exceso 4T confirmado a nivel recurso', valor: '$54.931.437,92 (R18 + R16.2)' },
-        { label: 'Rubros individuales con exceso en 4T', valor: '56 rubros ($8.413,36 M bruto incl. R33)' },
+        { label: 'Reaforo materializado anual (7 recursos)', valor: '$17.655.282.930,73 ($17.429,67 M compatibles)' },
+        { label: 'Rubros con aforo $0 y recaudo positivo', valor: '103 rubros ($67.899,77 M)' },
         { label: 'Recursos del balance (no caja nueva)', valor: '$27.956.627.235,76' },
         { label: 'Estado Proyecto Acuerdo CSU', valor: 'Pendiente acto administrativo definitivo' },
       ],
-      periodoAnalizado: 'Vigencia 2026 (corte parcial diciembre)',
+      periodoAnalizado: 'Vigencia 2026 completa (Ene–Dic, corte parcial diciembre)',
       filtrosAplicados: filtrosTxt,
-      metodoCalculo: 'Reaforo potencial = max(0, Recaudo efectivo − Aforo reportado) evaluado por recurso, unidad y rubro.',
+      metodoCalculo: 'Reaforo materializado = max(0, Recaudo acumulado Ene–Dic − Aforo vigente) evaluado por recurso, unidad y rubro.',
       fuenteInformacion: fuenteBase,
-      estadoValidacion: 'Validado con observaciones (falta acumulado Ene–Sep para reaforo anual completo)',
+      estadoValidacion: 'Validado con observaciones (pendiente aprobación formal del Acuerdo CSU)',
       limitaciones: baseLimit,
       timestamp: new Date().toLocaleTimeString('es-CO'),
     };
@@ -134,17 +134,17 @@ export function answerCashFlowCopilotQuestion(
       pregunta: question,
       respuesta:
         'La proyección institucional VAFI de gastos de personal (2.1.1) para diciembre de 2026 es de $76.000.000.000,00 COP (constante en los 3 escenarios). ' +
-        'Descontando los $69.967.700,00 ya reportados en diciembre (salud $11,60 M y ARL $58,37 M en R10.0) para evitar doble contabilización, el saldo pendiente proyectado es de exactamente $75.930.032.300,00. ' +
-        'Frente a la referencia de recursos propios y funcionamiento al 30 de noviembre ($88.864.805.713,23), la cobertura inmediata preliminar alcanza el 117,04% (margen $12.934,77 M antes de obligaciones 2.1.2 no laborales), ' +
-        'sin emplear recursos restringidos (R12, R15, R16.*, R34, R40, que tienen $0 de apropiación 2.1.1). La certificación definitiva permanece condicionada a extractos bancarios conciliados por fuente y cuentas por pagar 2.1.2.',
+        'Descontando los $69.967.700,00 ya reportados en diciembre (salud y ARL en R10.0) para evitar doble contabilización, el saldo pendiente proyectado es de exactamente $75.930.032.300,00. ' +
+        'En liquidez: frente a la referencia de recursos propios y funcionamiento al 30-nov ($88.864.805.713,23), la cobertura inmediata preliminar alcanza 117,04% (margen $12.934,77 M antes de obligaciones 2.1.2 no laborales), sin usar recursos restringidos ni vigencia 2027. ' +
+        'En presupuesto: la apropiación 2.1.1 ($363.198,74 M) ejecuta $289.345,98 M (79,67%), dejando un saldo de apropiación de $73.852,76 M → se identifica una brecha presupuestal exacta de $2.077,27 M en 2.1.1, respaldable con el reaforo materializado de R10.0 ($2.331,07 M) vía Acuerdo CSU.',
       cifrasUtilizadas: [
         { label: 'Parámetro institucional personal dic', valor: '$76.000.000.000,00' },
-        { label: 'Ejecutado personal dic al corte', valor: '$69.967.700,00' },
-        { label: 'Saldo pendiente personal dic', valor: '$75.930.032.300,00' },
-        { label: 'Referencia Propios y Func. 30-nov', valor: '$88.864.805.713,23 (117,04%)' },
-        { label: 'Apropiación anual 2.1.1 (15 fuentes)', valor: '$363.198.742.136,80' },
+        { label: 'Saldo pendiente personal dic (sin doble conteo)', valor: '$75.930.032.300,00' },
+        { label: 'Saldo apropiación 2.1.1 / Brecha presupuestal', valor: '$73.852,76 M / Brecha $2.077,27 M' },
+        { label: 'Cobertura líquida inmediata (Propios/Func 30-nov)', valor: '117,04% ($88.864,81 M)' },
+        { label: 'Apropiación anual 2.1.1 (15 fuentes compatibles)', valor: '$363.198.742.136,80' },
       ],
-      periodoAnalizado: 'Sep–Dic 2026 (Proyección cierre)',
+      periodoAnalizado: 'Ene–Dic 2026 (Proyección cierre)',
       filtrosAplicados: filtrosTxt,
       metodoCalculo: 'Pendiente = max(0, $76.000 M − Ejecutado dic); Cobertura = Disp. compatible / Pendiente × 100.',
       fuenteInformacion: `${fuenteBase} + Parámetro VAFI + Referencia Tesorería Sec. 14`,

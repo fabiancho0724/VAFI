@@ -257,6 +257,7 @@ class Agent01ETLQuality:
         sum_gross: Dict[str, Decimal] = {m[1]: ZERO for m in month_cols}
         sum_valid: Dict[str, Decimal] = {m[1]: ZERO for m in month_cols}
         subtotal_excluded_sums: Dict[str, Decimal] = {m[1]: ZERO for m in month_cols}
+        unisalud_excluded_sums: Dict[str, Decimal] = {m[1]: ZERO for m in month_cols}
         budget_sum_valid = ZERO
 
         valid_parsed_rows: List[Dict[str, Any]] = []
@@ -327,6 +328,8 @@ class Agent01ETLQuality:
             # Exclude UNISALUD from institutional scope per Section 3 & Section 9 (documenting every excluded row)
             if exclude_unisalud and ("UNISALUD" in unidad.upper() or "UNISALUD" in seccion.upper()):
                 unisalud_rows_excluded += 1
+                for m_code, v in month_vals.items():
+                    unisalud_excluded_sums[m_code] += v
                 unisalud_exclusions.append(
                     {
                         "archivo": path.name,
@@ -536,6 +539,7 @@ class Agent01ETLQuality:
         for _, m_code, _ in month_cols:
             gross_v = sum_gross[m_code]
             excl_v = subtotal_excluded_sums[m_code]
+            uni_v = unisalud_excluded_sums[m_code]
             valid_v = sum_valid[m_code]
             exp_v = ctrl_expected.get(m_code)
             diff_v = (valid_v - exp_v) if exp_v is not None else ZERO
@@ -546,6 +550,7 @@ class Agent01ETLQuality:
                     "mes_label": MONTH_LABELS.get(m_code, m_code),
                     "suma_bruta_todas_las_filas": str(q2(gross_v)),
                     "ajuste_exclusion_filas_totalizadoras": str(q2(-excl_v)),
+                    "ajuste_exclusion_unisalud": str(q2(-uni_v)),
                     "suma_depurada_registros_validos": str(q2(valid_v)),
                     "control_referencia_seccion_18": str(q2(exp_v)) if exp_v is not None else "N/A (mes adicional)",
                     "diferencia_contra_control": str(q2(diff_v)),

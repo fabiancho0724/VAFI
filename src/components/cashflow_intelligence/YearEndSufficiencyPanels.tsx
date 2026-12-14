@@ -28,20 +28,26 @@ import {
   TipoMovimientoPresupuestal,
   YearEndClosureParams,
   YearEndSufficiencyResult,
+  exportYearEndCSV,
   exportYearEndExcel,
   exportYearEndWord,
 } from '../../lib/yearEndSufficiencyEngine';
 import {
   Chart01AforoVsRecaudo,
+  Chart01Mensual12M,
+  Chart02Acumulado12M,
   Chart02ApropVsEjecClasificacion,
+  Chart03EvolucionCaja,
   Chart03RankingExceso,
   Chart04CascadaReaforo,
+  Chart04EjecucionVsProyeccion,
   Chart05EvolucionPersonal,
   Chart06DicVsMesesAnteriores,
   Chart07FlujoMensual,
   Chart08CascadaSaldoDic,
   Chart09FuentesNomina,
   Chart10CoberturaPorRecurso,
+  Chart10FlujoCuartoTrimestre,
   Chart11ComparacionEscenarios,
   Chart12EvolucionTesoreria,
 } from './YearEndSufficiencyCharts';
@@ -134,54 +140,180 @@ export function ResumenFinancieroPanel({
               onClick={() => exportYearEndExcel(res, params, mods)}
               className="px-3 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 text-xs font-mono font-bold flex items-center gap-1.5 cursor-pointer"
             >
-              <FileSpreadsheet size={13} /> Anexo Excel (9 Tablas)
+              <FileSpreadsheet size={13} /> Anexo Excel (10 Hojas)
+            </button>
+            <button
+              onClick={() => exportYearEndCSV(res, params)}
+              className="px-3 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 text-xs font-mono font-bold flex items-center gap-1.5 cursor-pointer"
+            >
+              <Download size={13} /> Exportar CSV
             </button>
             <button
               onClick={() => exportYearEndWord(res, params)}
               className="px-3 py-1.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/30 text-sky-300 text-xs font-mono font-bold flex items-center gap-1.5 cursor-pointer"
             >
-              <FileText size={13} /> Informe Editable (.doc)
+              <FileText size={13} /> Informe 15 Sec. (.doc)
             </button>
           </div>
         </div>
       </div>
 
-      {/* KPI Strip */}
+      {/* KPI Strip — Full 12M Ene–Dic 2026 + Dual Payroll Coverage */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
         <div className="glass-card p-4 border border-white/10">
-          <div className="text-[10px] font-mono uppercase text-zinc-400">Aforo Reportado Ingresos</div>
-          <div className="text-lg font-extrabold text-white mt-1">{fmtCOPM(res.resumen.aforoTotal)}</div>
-          <div className="text-[10px] font-mono text-emerald-400 mt-1">21/22 recursos equilibrados al centavo</div>
+          <div className="text-[10px] font-mono uppercase text-zinc-400">Recaudo Acum. Ene–Dic</div>
+          <div className="text-lg font-extrabold text-emerald-300 mt-1">{fmtCOPM(res.resumen.ingAcumAnual)}</div>
+          <div className="text-[10px] font-mono text-zinc-300 mt-1">
+            {(res.resumen.ejecIngAnualPct || 0).toFixed(2)}% aforo ({(res.resumen.ejecIngSinBalancePct || 0).toFixed(2)}% ex-balance)
+          </div>
         </div>
         <div className="glass-card p-4 border border-white/10">
-          <div className="text-[10px] font-mono uppercase text-zinc-400">Apropiación Reportada Gastos</div>
-          <div className="text-lg font-extrabold text-white mt-1">{fmtCOPM(res.resumen.apropTotal)}</div>
+          <div className="text-[10px] font-mono uppercase text-zinc-400">Gastos Acum. Ene–Dic</div>
+          <div className="text-lg font-extrabold text-sky-300 mt-1">{fmtCOPM(res.resumen.gasAcumAnual)}</div>
           <div className="text-[10px] font-mono text-amber-300 mt-1">
-            +{fmtCOPM(res.resumen.brechaApropAforo)} = 100% PRESUPUESTO - SGR
+            {(res.resumen.ejecGasAnualPct || 0).toFixed(2)}% aprop. • Saldo {fmtCOPM(res.resumen.saldoApropTotal)}
           </div>
         </div>
         <div className="glass-card p-4 border border-[#ffcc29]/30 bg-[#ffcc29]/5">
           <div className="text-[10px] font-mono uppercase text-[#ffcc29]">Personal Diciembre (VAFI)</div>
           <div className="text-lg font-extrabold text-white mt-1">{fmtCOPM(res.resumen.persDicTotalProy)}</div>
-          <div className="text-[10px] font-mono text-zinc-300 mt-1">
-            Pendiente: {fmtCOPM(res.resumen.persDicPend)} (desc. {fmtCOPM(res.resumen.persDicEjec)})
+          <div className="text-[10px] font-mono text-rose-300 mt-1">
+            Pend: {fmtCOPM(res.resumen.persDicPend)} • Brecha 2.1.1: {fmtCOPM(res.resumen.persBrechaAprop)}
           </div>
         </div>
         <div className="glass-card p-4 border border-white/10">
-          <div className="text-[10px] font-mono uppercase text-zinc-400">Ref. Propios y Func. (30-Nov)</div>
-          <div className="text-lg font-extrabold text-sky-300 mt-1">{fmtCOPM(res.resumen.dispCompatBase)}</div>
-          <div className="text-[10px] font-mono text-emerald-400 mt-1">
-            Cobertura nómina: {(res.resumen.coberturaInmediataNominaPct || 0).toFixed(2)}%
+          <div className="text-[10px] font-mono uppercase text-zinc-400">Cobertura Nómina (Sec. 12)</div>
+          <div className="text-lg font-extrabold text-emerald-300 mt-1">
+            {(res.resumen.coberturaInmediataNominaPct || 0).toFixed(2)}% <span className="text-[10px] text-zinc-400">inmed.</span>
+          </div>
+          <div className="text-[10px] font-mono text-sky-300 mt-1">
+            Con confirmados: {(res.resumen.coberturaNominaConConfirmadosPct || 0).toFixed(2)}% • {fmtCOPM(res.resumen.dispCompatBase)}
           </div>
         </div>
         <div className="glass-card p-4 border border-white/10">
-          <div className="text-[10px] font-mono uppercase text-zinc-400">Reaforos Confirmados (4T)</div>
+          <div className="text-[10px] font-mono uppercase text-zinc-400">Reaforos Materializados (Ene–Dic)</div>
           <div className="text-lg font-extrabold text-emerald-300 mt-1">
             {fmtCOPM(res.resumen.totalExcesoEfectivoRecurso)}
           </div>
           <div className="text-[10px] font-mono text-zinc-400 mt-1">
-            R18 + R16.2 • {res.resumen.rubrosReaforoCount} rubros con exceso 4T
+            {fmtCOPM(res.resumen.totalExcesoCompatibleRecurso)} compat. • {res.resumen.aforoCeroCount} rubros aforo $0
           </div>
+        </div>
+      </div>
+
+      {/* Gráficos 1 y 2 — Serie Anual 12M */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <Chart01Mensual12M res={res} />
+        <Chart02Acumulado12M res={res} />
+      </div>
+
+      {/* Apartado Independiente Sección 10: Análisis del Flujo de Caja del Cuarto Trimestre 2026 */}
+      <div className="glass-card p-5 space-y-3 border border-[#ffcc29]/30">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-bold text-[#ffcc29]">
+              {res.analisisCuartoTrimestre2026.titulo} (Sección 10 — Requerimiento CSU)
+            </h3>
+            <p className="text-[11px] text-amber-200/90 leading-relaxed mt-1">
+              {res.analisisCuartoTrimestre2026.advertenciaCorte29Oct}
+            </p>
+          </div>
+          <span className="px-2 py-0.5 rounded bg-[#ffcc29]/15 text-[#ffcc29] text-[10px] font-mono font-bold">
+            ESCENARIO: {res.escActivo.nombre.toUpperCase()}
+          </span>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs text-left border-collapse">
+            <thead className="bg-zinc-950 text-[10px] font-mono uppercase text-zinc-400 border-b border-white/10">
+              <tr>
+                <th className="py-2 px-2">Concepto</th>
+                <th className="py-2 px-2 text-right">Octubre ejecutado</th>
+                <th className="py-2 px-2 text-right">Noviembre ejecutado</th>
+                <th className="py-2 px-2 text-right">Diciembre registrado</th>
+                <th className="py-2 px-2 text-right">Diciembre pendiente proy.</th>
+                <th className="py-2 px-2 text-right">Diciembre total proy.</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-white/5 font-mono text-[11px]">
+              {res.analisisCuartoTrimestre2026.filas.map((row, idx) => (
+                <tr
+                  key={idx}
+                  className={
+                    row.esExistencia
+                      ? 'bg-sky-500/10 font-bold'
+                      : row.esSubtotal
+                        ? 'bg-white/[0.04] font-bold'
+                        : 'hover:bg-white/[0.02]'
+                  }
+                >
+                  <td className="py-2 px-2 font-sans text-white">
+                    <div>{row.concepto}</div>
+                    <div className="text-[10px] text-zinc-500 font-normal">{row.nota}</div>
+                  </td>
+                  <td className="py-2 px-2 text-right text-sky-300">
+                    {row.octEjec === null ? 'Pendiente 30-sep' : fmtCOPM(row.octEjec)}
+                  </td>
+                  <td className="py-2 px-2 text-right text-sky-200">
+                    {row.novEjec === null ? '—' : fmtCOPM(row.novEjec)}
+                  </td>
+                  <td className="py-2 px-2 text-right text-zinc-200">
+                    {row.dicReg === null ? '—' : fmtCOPM(row.dicReg)}
+                  </td>
+                  <td className="py-2 px-2 text-right text-amber-300">
+                    {row.dicPendProy === null ? '—' : fmtCOPM(row.dicPendProy)}
+                  </td>
+                  <td className="py-2 px-2 text-right text-[#ffcc29] font-bold">
+                    {row.dicTotProy === null ? '—' : fmtCOPM(row.dicTotProy)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-2">
+          <Chart10FlujoCuartoTrimestre res={res} />
+          <Chart03EvolucionCaja res={res} />
+        </div>
+      </div>
+
+      {/* Serie Mensual Completa Ene–Dic 2026 */}
+      <div className="glass-card p-5 space-y-3 border border-white/10">
+        <h3 className="text-sm font-bold text-white">
+          Serie Mensual Reconstruida Enero–Diciembre 2026 (Ingresos Flujo.csv y Gastos Flujo.csv)
+        </h3>
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs text-left border-collapse">
+            <thead className="text-[10px] font-mono uppercase text-zinc-400 border-b border-white/10">
+              <tr>
+                <th className="py-2 px-2">Mes</th>
+                <th className="py-2 px-2 text-right">Ingresos</th>
+                <th className="py-2 px-2 text-right">Gastos Totales</th>
+                <th className="py-2 px-2 text-right">Personal 2.1.1</th>
+                <th className="py-2 px-2 text-right">Diferencial Mes</th>
+                <th className="py-2 px-2 text-right">Ingresos Acum.</th>
+                <th className="py-2 px-2 text-right">% Ejec. Ing</th>
+                <th className="py-2 px-2 text-right">% Ejec. Gas</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-white/5 font-mono text-[11px]">
+              {res.serieMensual12m.map((m) => (
+                <tr key={m.mes} className={m.esParcial ? 'bg-amber-500/10' : 'hover:bg-white/[0.03]'}>
+                  <td className="py-1.5 px-2 font-sans font-bold text-white">
+                    {m.mesLabel} {m.esParcial ? <span className="text-[9px] text-amber-300 font-mono">[PARCIAL]</span> : ''}
+                  </td>
+                  <td className="py-1.5 px-2 text-right text-emerald-300">{fmtCOPM(m.ingresos)}</td>
+                  <td className="py-1.5 px-2 text-right text-rose-300">{fmtCOPM(m.gastos)}</td>
+                  <td className="py-1.5 px-2 text-right text-[#ffcc29]">{fmtCOPM(m.personal211)}</td>
+                  <td className={`py-1.5 px-2 text-right font-bold ${m.diferencialMensual >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                    {fmtCOPM(m.diferencialMensual)}
+                  </td>
+                  <td className="py-1.5 px-2 text-right text-sky-300">{fmtCOPM(m.ingresosAcum)}</td>
+                  <td className="py-1.5 px-2 text-right text-zinc-200">{m.ejecIngAcumPct.toFixed(1)}%</td>
+                  <td className="py-1.5 px-2 text-right text-zinc-400">{m.ejecGasAcumPct.toFixed(1)}%</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       </div>
 
@@ -608,12 +740,13 @@ export function ApropiacionesGastosPanel({
             <thead className="text-[10px] font-mono uppercase text-zinc-400 border-b border-white/10">
               <tr>
                 <th className="py-2 px-2">Clasificación</th>
-                <th className="py-2 px-2 text-right">Apropiación Rep.</th>
-                <th className="py-2 px-2 text-right">Sep–Nov [EJEC]</th>
+                <th className="py-2 px-2 text-right">Apropiación</th>
+                <th className="py-2 px-2 text-right">Ene–Dic [EJEC]</th>
+                <th className="py-2 px-2 text-right">Saldo Aprop.</th>
                 <th className="py-2 px-2 text-right">Dic [EJEC]</th>
                 <th className="py-2 px-2 text-right">Dic [PEND]</th>
                 <th className="py-2 px-2 text-right">Dic Total [PROY]</th>
-                <th className="py-2 px-2">Jerarquía / Fuente</th>
+                <th className="py-2 px-2">Diagnóstico Presupuestal</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-white/5 font-mono text-[11px]">
@@ -621,11 +754,16 @@ export function ApropiacionesGastosPanel({
                 <tr key={r.codigo} className={r.codigo === '2.1.1' ? 'bg-[#ffcc29]/10' : 'hover:bg-white/[0.03]'}>
                   <td className="py-2 px-2 font-sans font-semibold text-white">{r.clasificacion}</td>
                   <td className="py-2 px-2 text-right">{fmtCOPM(r.apropiacionVigente)}</td>
-                  <td className="py-2 px-2 text-right text-sky-300">{fmtCOPM(r.ejecucionSepNov)}</td>
+                  <td className="py-2 px-2 text-right text-sky-300">
+                    {fmtCOPM(r.ejecucionAcumAnual)} ({(r.ejecucionAnualPct || 0).toFixed(1)}%)
+                  </td>
+                  <td className="py-2 px-2 text-right text-purple-300">{fmtCOPM(r.saldoApropDisponible)}</td>
                   <td className="py-2 px-2 text-right text-sky-200">{fmtCOPM(r.dicEjecutado)}</td>
                   <td className="py-2 px-2 text-right text-amber-300">{fmtCOPM(r.dicPendiente)}</td>
                   <td className="py-2 px-2 text-right font-bold text-[#ffcc29]">{fmtCOPM(r.dicTotalProyectado)}</td>
-                  <td className="py-2 px-2 font-sans text-[11px] text-zinc-400">{r.jerarquia}</td>
+                  <td className={`py-2 px-2 font-sans text-[11px] ${r.brechaAprop > 0 ? 'text-rose-300 font-bold' : 'text-zinc-400'}`}>
+                    {r.ajusteRequerido}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -646,35 +784,41 @@ export function ApropiacionesGastosPanel({
  * =========================== */
 export function ReaforosPanel({ res }: { res: YearEndSufficiencyResult }) {
   const [hideR33, setHideR33] = useState(true);
-  const rubrosShown = hideR33 ? res.rubrosReaforo.filter((r) => !r.esR33Consolidado) : res.rubrosReaforo;
+  const [onlyZeroAforo, setOnlyZeroAforo] = useState(false);
+  const rubrosShown = res.rubrosReaforo.filter(
+    (r) => (!hideR33 || !r.esR33Consolidado) && (!onlyZeroAforo || r.esAforoCero)
+  );
   const recsConExceso = res.porRecurso.filter((r) => r.excesoEfectivo > 0);
 
   return (
     <div className="space-y-5">
       <div className="glass-card p-5 border border-emerald-500/30 bg-emerald-950/15 space-y-2">
         <h3 className="text-sm font-bold text-emerald-300">
-          Reaforos y Ajustes Presupuestales de Cierre 2026 (Sección 7)
+          Identificación y Simulación de Reaforos Presupuestales — Serie Anual Ene–Dic 2026 (Sección 6)
         </h3>
         <p className="text-xs text-zinc-200 leading-relaxed">
-          La necesidad de reaforar ingresos NO constituye por sí misma una insuficiencia financiera: puede obedecer a un comportamiento del recaudo superior al aforo inicial. Se diferencian <strong>Situación A</strong> (recaudo efectivo superior al aforo) y <strong>Situación B</strong> (recaudo proyectado superior al aforo), evitando que los excesos de un rubro oculten subejecuciones de otro.
+          Con la serie completa Ene–Dic se verifican <strong>{recsConExceso.length} recursos</strong> cuyo recaudo acumulado supera el aforo vigente por <strong>{fmtCOPM(res.resumen.totalExcesoEfectivoRecurso)}</strong> ({fmtCOPM(res.resumen.totalExcesoCompatibleRecurso)} en fuentes compatibles: R32, R14, R10.0 y R18), además de <strong>{res.resumen.aforoCeroCount} rubros con aforo $0</strong> que recaudaron <strong>{fmtCOPM(res.resumen.totalAforoCeroRecaudo)}</strong>. Un reaforo armoniza el presupuesto con la ejecución real pero <strong>no genera efectivo nuevo en bancos</strong>; requiere aprobación formal del Proyecto de Acuerdo ante el H. CSU.
         </p>
       </div>
 
-      {/* Tabla 2: Recursos con exceso efectivo */}
+      {/* Tabla 2: 10 Columnas Obligatorias Sección 6 */}
       <div className="glass-card p-5 space-y-3 border border-white/10">
         <h4 className="text-sm font-bold text-white">
-          Tabla 2. Recursos con Exceso Efectivo Confirmado sobre Aforo Reportado ({recsConExceso.length} recursos)
+          Tabla de Reaforos por Fuente de Financiación ({recsConExceso.length} recursos con exceso materializado Ene–Dic)
         </h4>
         <div className="overflow-x-auto">
           <table className="w-full text-xs text-left border-collapse">
             <thead className="text-[10px] font-mono uppercase text-zinc-400 border-b border-white/10">
               <tr>
-                <th className="py-2 px-2">Recurso</th>
-                <th className="py-2 px-2 text-right">Aforo Reportado</th>
-                <th className="py-2 px-2 text-right">Recaudo Efectivo Eval.</th>
-                <th className="py-2 px-2 text-right">Exceso Efectivo</th>
+                <th className="py-2 px-2">Código / Concepto de Recurso</th>
+                <th className="py-2 px-2 text-right">Aforo Vigente</th>
+                <th className="py-2 px-2 text-right">Recaudo Acum.</th>
+                <th className="py-2 px-2 text-right">% Ejec.</th>
+                <th className="py-2 px-2 text-right">Exceso Materializ.</th>
+                <th className="py-2 px-2 text-right">Rec. Adic. Proy.</th>
                 <th className="py-2 px-2 text-right">Reaforo Potencial</th>
-                <th className="py-2 px-2">Situación / Estado</th>
+                <th className="py-2 px-2 text-right">Aforo Ajust. Sim.</th>
+                <th className="py-2 px-2">Estado Trámite</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-white/5 font-mono text-[11px]">
@@ -683,11 +827,14 @@ export function ReaforosPanel({ res }: { res: YearEndSufficiencyResult }) {
                   <td className="py-2 px-2 font-sans font-semibold text-white">
                     <span className="font-mono text-[#ffcc29]">R{r.recurso}</span> — {r.denominacion}
                   </td>
-                  <td className="py-2 px-2 text-right">{fmtCOP(r.aforoReportado, 2)}</td>
-                  <td className="py-2 px-2 text-right text-sky-300">{fmtCOP(r.recaudoAcumuladoEval, 2)}</td>
-                  <td className="py-2 px-2 text-right font-bold text-emerald-400">{fmtCOP(r.excesoEfectivo, 2)}</td>
-                  <td className="py-2 px-2 text-right font-bold text-[#ffcc29]">{fmtCOP(r.reaforoPotencial, 2)}</td>
-                  <td className="py-2 px-2 font-sans text-[11px] text-zinc-300">{r.situacionReaforo}</td>
+                  <td className="py-2 px-2 text-right">{fmtCOPM(r.aforoReportado)}</td>
+                  <td className="py-2 px-2 text-right text-sky-300">{fmtCOPM(r.recaudoAcumAnual)}</td>
+                  <td className="py-2 px-2 text-right text-emerald-300">{r.ejecucionPct ? `${r.ejecucionPct.toFixed(1)}%` : 'Aforo $0'}</td>
+                  <td className="py-2 px-2 text-right font-bold text-emerald-400">{fmtCOPM(r.excesoEfectivo)}</td>
+                  <td className="py-2 px-2 text-right text-zinc-400">{fmtCOPM(r.recaudoAdicProy)}</td>
+                  <td className="py-2 px-2 text-right font-bold text-[#ffcc29]">{fmtCOPM(r.reaforoPotencial)}</td>
+                  <td className="py-2 px-2 text-right text-white">{fmtCOPM(r.aforoAjustadoSimulado)}</td>
+                  <td className="py-2 px-2 font-sans text-[10px] text-amber-300">{r.estadoTramite}</td>
                 </tr>
               ))}
             </tbody>
@@ -695,26 +842,37 @@ export function ReaforosPanel({ res }: { res: YearEndSufficiencyResult }) {
         </div>
       </div>
 
-      {/* Tabla 2B: Detalle por Rubro y Unidad */}
+      {/* Tabla 2B: Detalle por Rubro y Unidad (incluyendo filtro Aforo $0) */}
       <div className="glass-card p-5 space-y-3 border border-white/10">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h4 className="text-sm font-bold text-white">
-              Detalle Granular por Rubro y Unidad con Exceso en 4T ({rubrosShown.length} rubros)
+              Detalle Granular por Rubro y Unidad con Exceso Acumulado Ene–Dic ({rubrosShown.length} rubros)
             </h4>
             <p className="text-xs text-zinc-400">
-              Permite detectar rubros sin aforo (rendimientos financieros, extensión, derechos de grado) sin confundirlos con convenios R33 cuyo aforo está consolidado en una línea por unidad.
+              Identifica rubros con aforo igual a $0 que presentan recaudos positivos ({res.resumen.aforoCeroCount} rubros · {fmtCOPM(res.resumen.totalAforoCeroRecaudo)}) y separa convenios R33 cuyo aforo está consolidado por unidad.
             </p>
           </div>
-          <label className="flex items-center gap-2 text-xs text-zinc-200 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={hideR33}
-              onChange={(e) => setHideR33(e.target.checked)}
-              className="accent-[#ffcc29]"
-            />
-            Ocultar líneas R33 con aforo consolidado por unidad
-          </label>
+          <div className="flex flex-wrap items-center gap-4">
+            <label className="flex items-center gap-2 text-xs text-amber-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={onlyZeroAforo}
+                onChange={(e) => setOnlyZeroAforo(e.target.checked)}
+                className="accent-[#ffcc29]"
+              />
+              Solo rubros con aforo $0 y recaudo positivo
+            </label>
+            <label className="flex items-center gap-2 text-xs text-zinc-200 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={hideR33}
+                onChange={(e) => setHideR33(e.target.checked)}
+                className="accent-[#ffcc29]"
+              />
+              Ocultar R33 consolidado por unidad
+            </label>
+          </div>
         </div>
         <div className="overflow-x-auto max-h-80 overflow-y-auto">
           <table className="w-full text-xs text-left border-collapse">
@@ -724,8 +882,8 @@ export function ReaforosPanel({ res }: { res: YearEndSufficiencyResult }) {
                 <th className="py-2 px-2">Rec.</th>
                 <th className="py-2 px-2">Unidad / Rubro</th>
                 <th className="py-2 px-2 text-right">Aforo</th>
-                <th className="py-2 px-2 text-right">Recaudo 4T</th>
-                <th className="py-2 px-2 text-right">Exceso 4T</th>
+                <th className="py-2 px-2 text-right">Recaudo Ene–Dic</th>
+                <th className="py-2 px-2 text-right">Exceso Materializ.</th>
                 <th className="py-2 px-2">Observación Auditoría</th>
               </tr>
             </thead>
@@ -737,12 +895,12 @@ export function ReaforosPanel({ res }: { res: YearEndSufficiencyResult }) {
                   <td className="py-1.5 px-2">
                     <div className="text-white font-semibold">{r.concepto}</div>
                     <div className="text-[10px] text-zinc-500 font-mono">
-                      {r.unidad} • {r.codigo}
+                      {r.unidad} • {r.codigo} {r.esAforoCero ? '• [AFORO $0]' : ''}
                     </div>
                   </td>
                   <td className="py-1.5 px-2 text-right font-mono">{fmtCOPM(r.aforo)}</td>
-                  <td className="py-1.5 px-2 text-right font-mono text-sky-300">{fmtCOPM(r.recaudo4T)}</td>
-                  <td className="py-1.5 px-2 text-right font-mono font-bold text-emerald-400">{fmtCOPM(r.exceso4T)}</td>
+                  <td className="py-1.5 px-2 text-right font-mono text-sky-300">{fmtCOPM(r.recaudoAcum)}</td>
+                  <td className="py-1.5 px-2 text-right font-mono font-bold text-emerald-400">{fmtCOPM(r.excesoMaterializado)}</td>
                   <td className="py-1.5 px-2 text-[10px] text-zinc-400">{r.nota}</td>
                 </tr>
               ))}
@@ -752,8 +910,8 @@ export function ReaforosPanel({ res }: { res: YearEndSufficiencyResult }) {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <Chart03RankingExceso res={res} />
-        <Chart04CascadaReaforo res={res} />
+        <Chart01AforoVsRecaudo res={res} />
+        <Chart04EjecucionVsProyeccion res={res} />
       </div>
     </div>
   );
@@ -1054,21 +1212,38 @@ export function NominaDiciembrePanel({
         </div>
       </div>
 
-      {/* KPI Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+      {/* KPI Cards — Con Ejecución Anual 2.1.1, Brecha Presupuestal $2.077 M y Doble Cobertura (Sec. 12) */}
+      <div className="grid grid-cols-2 lg:grid-cols-6 gap-3">
         {[
-          ['Apropiación Anual 2.1.1', fmtCOPM(res.resumen.persAprop), '15 fuentes compatibles'],
-          ['Ejecutado Sep / Oct', `${fmtCOPM(res.resumen.persSep)} / ${fmtCOPM(res.resumen.persOct)}`, 'Nómina ordinaria'],
-          ['Ejecutado Noviembre', fmtCOPM(res.resumen.persNov), 'Aumento primas/aportes'],
-          ['Ejecutado Dic al Corte', fmtCOPM(res.resumen.persDicEjec), 'Salud + ARL R10.0'],
-          ['Pendiente Proy. Dic', fmtCOPM(res.resumen.persDicPend), `Cob. ref.: ${(res.resumen.coberturaInmediataNominaPct || 0).toFixed(1)}%`],
+          ['Apropiación Anual 2.1.1', fmtCOPM(res.resumen.persAprop), `Ejec: ${(res.resumen.persEjecAnualPct || 0).toFixed(1)}% (${fmtCOPM(res.resumen.persAcumAnual)})`],
+          ['Saldo Aprop. 2.1.1', fmtCOPM(res.resumen.persSaldoAprop), 'Antes de nómina dic'],
+          ['Pendiente Proy. Dic', fmtCOPM(res.resumen.persDicPend), `Desc. ${fmtCOPM(res.resumen.persDicEjec)} dic`],
+          ['Brecha Aprop. 2.1.1', fmtCOPM(res.resumen.persBrechaAprop), 'Requiere adición/traslado CSU'],
+          ['Cobertura Inmediata', `${(res.resumen.coberturaInmediataNominaPct || 0).toFixed(2)}%`, `Neto: ${fmtCOPM(res.resumen.dispCompatBase)}`],
+          ['Cob. + Confirmados', `${(res.resumen.coberturaNominaConConfirmadosPct || 0).toFixed(2)}%`, res.resumen.alertaNominaCodigo],
         ].map(([t, v, s], idx) => (
-          <div key={idx} className="glass-card p-3.5 border border-white/10">
+          <div key={idx} className={`glass-card p-3.5 border ${idx === 3 && res.resumen.persBrechaAprop > 0 ? 'border-rose-500/40 bg-rose-950/15' : 'border-white/10'}`}>
             <div className="text-[10px] font-mono text-zinc-400 uppercase">{t}</div>
             <div className="text-base font-extrabold text-white mt-1">{v}</div>
             <div className="text-[10px] font-mono text-[#ffcc29] mt-0.5">{s}</div>
           </div>
         ))}
+      </div>
+
+      {/* Control de Otras Obligaciones Prioritarias (Sección 12) */}
+      <div className="glass-card p-4 border border-white/10 grid grid-cols-1 md:grid-cols-2 gap-4 items-center">
+        <MoneyInput
+          label="Otras obligaciones prioritarias a descontar de liquidez compatible (Sección 12)"
+          value={params.otrasObligacionesPrioritariasDic}
+          onChange={(v) => onChangeParams({ ...params, otrasObligacionesPrioritariasDic: v })}
+          hint="Descuenta antes de calcular cobertura inmediata"
+        />
+        <div className="text-xs text-zinc-300 space-y-1">
+          <div className="font-mono text-[11px] font-bold text-amber-300">{res.resumen.alertaNominaLabel}</div>
+          <p className="text-[11px] text-zinc-400">
+            Fórmula Sección 12: Cobertura inmediata = (Disp. compatible − Otras obligaciones prioritarias − Reserva) / Gastos personal pendientes dic × 100. Presentada separadamente de ingresos futuros confirmados.
+          </p>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -1136,25 +1311,40 @@ export function ProyeccionCierrePanel({
         </h3>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           <MoneyInput
-            label="Giros Nación pendientes confirmados dic"
+            label="Nivel 1 · Giros Nación confirmados dic"
             value={params.girosNacionPendientesDic}
             onChange={(v) => onChangeParams({ ...params, girosNacionPendientesDic: v })}
+            hint="Confirmados (MEN)"
           />
           <MoneyInput
-            label="Otros recaudos confirmados pendientes dic"
+            label="Nivel 1 · Otros recaudos confirmados dic"
             value={params.recaudosConfirmadosPendientesDic}
             onChange={(v) => onChangeParams({ ...params, recaudosConfirmadosPendientesDic: v })}
+            hint="Suma a cob. confirmada"
           />
           <MoneyInput
-            label="Recaudos propios programados dic"
-            value={params.recaudosPropiosPendientesDic}
-            onChange={(v) => onChangeParams({ ...params, recaudosPropiosPendientesDic: v })}
+            label="Nivel 2 · Ingresos altamente probables dic"
+            value={params.recaudosAltamenteProbablesDic}
+            onChange={(v) => onChangeParams({ ...params, recaudosAltamenteProbablesDic: v })}
+            hint="Base + Favorable"
           />
           <MoneyInput
-            label="Recaudos estimados / condicionados dic"
+            label="Nivel 3 · Estimados comportamiento histórico"
             value={params.recaudosEstimadosPendientesDic}
             onChange={(v) => onChangeParams({ ...params, recaudosEstimadosPendientesDic: v })}
-            hint="No suma a cobertura inmediata"
+            hint="Solo Favorable"
+          />
+          <MoneyInput
+            label="Nivel 4 · Ingresos condicionados dic"
+            value={params.recaudosCondicionadosDic}
+            onChange={(v) => onChangeParams({ ...params, recaudosCondicionadosDic: v })}
+            hint="Sujetos a hitos"
+          />
+          <MoneyInput
+            label="Nivel 5 · Sin expectativa verificable"
+            value={params.recaudosSinExpectativaDic}
+            onChange={(v) => onChangeParams({ ...params, recaudosSinExpectativaDic: v })}
+            hint="Excluido de caja"
           />
           <MoneyInput
             label="Ajustes netos de tesorería dic"
@@ -1166,6 +1356,29 @@ export function ProyeccionCierrePanel({
             value={params.reservaMinimaLiquidez}
             onChange={(v) => onChangeParams({ ...params, reservaMinimaLiquidez: v })}
           />
+          <div className="space-y-1">
+            <label className="text-[11px] font-mono text-zinc-300 block">Estrés Conservador 2.1.2 (% Nov)</label>
+            <input
+              type="number"
+              min={0}
+              max={150}
+              value={params.estresConservadorFuncPct}
+              onChange={(e) => onChangeParams({ ...params, estresConservadorFuncPct: Number(e.target.value) || 0 })}
+              className="w-full bg-black/50 border border-white/15 rounded-lg px-2.5 py-1.5 text-xs font-mono text-white"
+            />
+          </div>
+          <div className="space-y-1">
+            <label className="text-[11px] font-mono text-zinc-300 block">Factor Escenario Favorable (x)</label>
+            <input
+              type="number"
+              step={0.05}
+              min={1}
+              max={2}
+              value={params.factorFavorableIngresos}
+              onChange={(e) => onChangeParams({ ...params, factorFavorableIngresos: Number(e.target.value) || 1.15 })}
+              className="w-full bg-black/50 border border-white/15 rounded-lg px-2.5 py-1.5 text-xs font-mono text-white"
+            />
+          </div>
           <div className="space-y-1">
             <label className="text-[11px] font-mono text-zinc-300 block">Fecha recaudo principal dic</label>
             <input
@@ -1241,9 +1454,11 @@ export function SuficienciaFinancieraPanel({ res }: { res: YearEndSufficiencyRes
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div className="glass-card p-4 border border-sky-500/30 space-y-1.5">
           <div className="text-[10px] font-mono uppercase text-sky-400 font-bold">Nivel 1 — Suficiencia Presupuestal</div>
-          <div className="text-sm font-bold text-white">Equilibrio Ex-SGR: {fmtCOPM(res.resumen.aforoTotal)}</div>
+          <div className="text-sm font-bold text-white">
+            Ejec. Ing: {(res.resumen.ejecIngAnualPct || 0).toFixed(1)}% • Brecha 2.1.1: {fmtCOPM(res.resumen.persBrechaAprop)}
+          </div>
           <p className="text-[11px] text-zinc-300">
-            21/22 recursos equilibrados al centavo. Pendiente ejecución acumulada Ene–Dic y aprobación CSU de reaforos/traslados.
+            Reaforos materializados Ene–Dic: {fmtCOPM(res.resumen.totalExcesoEfectivoRecurso)} ({fmtCOPM(res.resumen.totalExcesoCompatibleRecurso)} compatibles). Brecha de apropiación 2.1.1 ({fmtCOPM(res.resumen.persBrechaAprop)}) respaldable vía Acuerdo CSU.
           </p>
         </div>
         <div className="glass-card p-4 border border-emerald-500/30 space-y-1.5">

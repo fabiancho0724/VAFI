@@ -8,21 +8,46 @@ from typing import Any, Dict, List, Optional
 QUANT_2 = Decimal("0.01")
 ZERO = Decimal("0.00")
 
-# Section 4 & Section 18 Preliminary Gross Import Controls (exact to the cent from raw CSVs)
+# Section 3 & Section 4 Preliminary Gross Import Controls (exact to the cent from 12-month Flujo CSVs, ex-UNISALUD)
 CONTROL_TOTALS = {
     "ingresos": {
         "aforo": Decimal("584523318802.95"),
+        "ene": Decimal("42891979270.65"),
+        "feb": Decimal("43458314752.41"),
+        "mar": Decimal("50477031037.94"),
+        "abr": Decimal("36427329930.42"),
+        "may": Decimal("38876410697.40"),
+        "jun": Decimal("44775932572.79"),
+        "jul": Decimal("54610224171.90"),
+        "ago": Decimal("50910476969.66"),
+        "sep": Decimal("56921187309.32"),
         "oct": Decimal("57962976182.07"),
         "nov": Decimal("58686016433.97"),
         "dic": Decimal("1323418138.43"),
     },
     "gastos": {
         "apropiacion": Decimal("585003318802.95"),
+        "ene": Decimal("88736291649.10"),
+        "feb": Decimal("34255072597.28"),
+        "mar": Decimal("32500290167.80"),
+        "abr": Decimal("44327251391.78"),
+        "may": Decimal("34467955490.08"),
+        "jun": Decimal("41884012510.72"),
+        "jul": Decimal("35967223311.62"),
+        "ago": Decimal("33134350768.10"),
         "sep": Decimal("38888750580.89"),
         "oct": Decimal("39864134263.25"),
         "nov": Decimal("57926381561.59"),
         "dic": Decimal("2208147257.03"),
         "personal_apropiacion": Decimal("363198742136.80"),
+        "personal_ene": Decimal("5793666795.00"),
+        "personal_feb": Decimal("22314810605.00"),
+        "personal_mar": Decimal("24761827593.00"),
+        "personal_abr": Decimal("29659873302.00"),
+        "personal_may": Decimal("26163184104.00"),
+        "personal_jun": Decimal("38250455778.00"),
+        "personal_jul": Decimal("25171645394.00"),
+        "personal_ago": Decimal("23508032352.00"),
         "personal_sep": Decimal("27069502189.00"),
         "personal_oct": Decimal("27429932836.00"),
         "personal_nov": Decimal("39153082310.00"),

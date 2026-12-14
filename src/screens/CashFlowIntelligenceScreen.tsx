@@ -39,10 +39,16 @@ import {
   runCashFlowIntelligenceEngine,
 } from '../lib/cashFlowIntelligenceEngine';
 import {
+  ALL_MONTHS_12,
   DEFAULT_MODIFICACIONES_CSU,
+  DEFAULT_YEAR_END_FILTERS,
   DEFAULT_YEAR_END_PARAMS,
+  MONTH_LABELS_12,
   ModificacionPresupuestalRow,
+  MonthCode12,
   YearEndClosureParams,
+  YearEndGlobalFilters,
+  exportYearEndCSV,
   exportYearEndExcel,
   runYearEndSufficiencyEngine,
 } from '../lib/yearEndSufficiencyEngine';
@@ -126,6 +132,7 @@ export function CashFlowIntelligenceScreen({ initialTab = 't1_resumen' }: { init
   const [decParams, setDecParams] = useState<December2026SimParams>(DEFAULT_DEC_PARAMS);
   const [treasuryInput, setTreasuryInput] = useState<TreasuryInputParams>(DEFAULT_TREASURY_INPUT);
   const [yearEndParams, setYearEndParams] = useState<YearEndClosureParams>(DEFAULT_YEAR_END_PARAMS);
+  const [yearEndFilters, setYearEndFilters] = useState<YearEndGlobalFilters>(DEFAULT_YEAR_END_FILTERS);
   const [modificaciones, setModificaciones] = useState<ModificacionPresupuestalRow[]>(DEFAULT_MODIFICACIONES_CSU);
   const [activeTab, setActiveTab] = useState<ModuleTab>(normalizeInitialTab(initialTab));
   const [showFilters, setShowFilters] = useState(false);
@@ -138,8 +145,8 @@ export function CashFlowIntelligenceScreen({ initialTab = 't1_resumen' }: { init
   );
 
   const yearEndResult = useMemo(
-    () => runYearEndSufficiencyEngine(budgetLines, diagnostics, yearEndParams, modificaciones),
-    [budgetLines, diagnostics, yearEndParams, modificaciones]
+    () => runYearEndSufficiencyEngine(budgetLines, diagnostics, yearEndParams, modificaciones, yearEndFilters),
+    [budgetLines, diagnostics, yearEndParams, modificaciones, yearEndFilters]
   );
 
   const handleUploadCSV = async (file: File, tipo: 'I' | 'G') => {
@@ -177,7 +184,7 @@ export function CashFlowIntelligenceScreen({ initialTab = 't1_resumen' }: { init
               VAFI Cash Flow Intelligence System • Cierre 2026
             </span>
             <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
-              CSV Actualizados (1) • Excl. UNISALUD • Centavos Exactos
+              Ingresos Flujo.csv &amp; Gastos Flujo.csv • Ene–Dic 2026 • Excl. UNISALUD
             </span>
             <span className="px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">
               {yearEndResult.resumen.certificacionBloqueada
@@ -186,14 +193,14 @@ export function CashFlowIntelligenceScreen({ initialTab = 't1_resumen' }: { init
             </span>
           </div>
           <h1 className="text-2xl md:text-3xl font-extrabold text-white tracking-tight">
-            Flujo de Caja, Reaforos y Suficiencia Financiera Cierre 2026 — UPTC
+            Flujo de Caja Institucional, Reaforos y Suficiencia Financiera 2026 — UPTC
           </h1>
           <p className="text-xs text-zinc-400 max-w-4xl">
-            Aforo reportado: <strong className="text-white">{fmtCOPM(yearEndResult.resumen.aforoTotal)}</strong> | Apropiación reportada:{' '}
-            <strong className="text-white">{fmtCOPM(yearEndResult.resumen.apropTotal)}</strong> (+$480,0 M SGR) | Nómina Dic VAFI:{' '}
-            <strong className="text-[#ffcc29]">{fmtCOPM(yearEndResult.resumen.persDicTotalProy)}</strong> (Pendiente:{' '}
-            <strong className="text-[#ffcc29]">{fmtCOPM(yearEndResult.resumen.persDicPend)}</strong>) | Corte:{' '}
-            <strong className="text-zinc-200">{yearEndParams.fechaCorteEfectiva}</strong>
+            Recaudo Ene–Dic: <strong className="text-emerald-300">{fmtCOPM(yearEndResult.resumen.ingAcumAnual)}</strong> ({(yearEndResult.resumen.ejecIngAnualPct || 0).toFixed(1)}%) | Gastos Ene–Dic:{' '}
+            <strong className="text-sky-300">{fmtCOPM(yearEndResult.resumen.gasAcumAnual)}</strong> ({(yearEndResult.resumen.ejecGasAnualPct || 0).toFixed(1)}%) | Nómina Dic VAFI:{' '}
+            <strong className="text-[#ffcc29]">{fmtCOPM(yearEndResult.resumen.persDicTotalProy)}</strong> (Brecha 2.1.1:{' '}
+            <strong className="text-rose-300">{fmtCOPM(yearEndResult.resumen.persBrechaAprop)}</strong>) | Reaforos:{' '}
+            <strong className="text-emerald-300">{fmtCOPM(yearEndResult.resumen.totalExcesoEfectivoRecurso)}</strong>
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -214,20 +221,20 @@ export function CashFlowIntelligenceScreen({ initialTab = 't1_resumen' }: { init
             <FileSpreadsheet size={13} /> Excel Cierre 2026
           </button>
           <button
-            onClick={() => exportCleanedLongitudinalCSV(result.filteredRecords)}
+            onClick={() => exportYearEndCSV(yearEndResult, yearEndParams)}
             className="px-3 py-2 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/30 text-sky-300 text-xs font-mono font-bold flex items-center gap-1.5 cursor-pointer"
           >
-            <Download size={13} /> CSV Depurado
+            <Download size={13} /> CSV Flujo 2026
           </button>
         </div>
       </div>
 
-      {/* Synchronized Dynamic Filters Bar */}
+      {/* Synchronized Global Filters Bar (Section 13 — 9 filters reacting across ALL tables, KPIs & 12 charts) */}
       {showFilters && (
         <div className="glass-card p-5 space-y-4 border border-[#ffcc29]/25">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-xs font-mono uppercase font-bold text-[#ffcc29]">
-              Filtros Sincronizados (actualizan vistas por recurso, drill-down y CENTAVITO)
+              Filtros Globales Sincronizados (Sección 13 — actualizan todos los indicadores, tablas, 12 gráficos y CENTAVITO)
             </h3>
             <div className="flex items-center gap-3">
               <label className="flex items-center gap-2 text-xs text-zinc-200 cursor-pointer select-none">
@@ -237,48 +244,132 @@ export function CashFlowIntelligenceScreen({ initialTab = 't1_resumen' }: { init
                   onChange={(e) => setFilters({ ...filters, excludeUnisaludAndIndependent: e.target.checked })}
                   className="accent-[#ffcc29]"
                 />
-                Excluir también PRESUPUESTO - SGR (R15)
+                Excluir PRESUPUESTO - SGR (R15)
               </label>
               <button
-                onClick={() => setFilters(DEFAULT_FILTERS)}
+                onClick={() => {
+                  setFilters(DEFAULT_FILTERS);
+                  setYearEndFilters(DEFAULT_YEAR_END_FILTERS);
+                }}
                 className="px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 text-xs font-mono text-zinc-300 flex items-center gap-1 cursor-pointer"
               >
-                <RotateCcw size={12} /> Limpiar
+                <RotateCcw size={12} /> Limpiar Todo
               </button>
             </div>
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-xs">
-            <select value={filters.mes} onChange={(e) => setFilters({ ...filters, mes: e.target.value })} className="bg-black/50 border border-white/10 rounded-lg px-2.5 py-2 text-white">
-              <option value="TODOS">Mes: Todos</option>
-              {result.filterOptions.meses.map((m) => <option key={m} value={m}>{MONTH_LABELS[m] || m}</option>)}
-            </select>
-            <select value={filters.recurso} onChange={(e) => setFilters({ ...filters, recurso: e.target.value })} className="bg-black/50 border border-white/10 rounded-lg px-2.5 py-2 text-white">
-              <option value="TODOS">Recurso: Todos (22)</option>
-              {result.filterOptions.recursos.map((r) => <option key={r} value={r}>Recurso {r}</option>)}
-            </select>
-            <select value={filters.unidad} onChange={(e) => setFilters({ ...filters, unidad: e.target.value })} className="bg-black/50 border border-white/10 rounded-lg px-2.5 py-2 text-white">
-              <option value="TODAS">Unidad: Todas</option>
-              {result.filterOptions.unidades.map((u) => <option key={u} value={u}>{u}</option>)}
-            </select>
-            <select value={filters.destinacion} onChange={(e) => setFilters({ ...filters, destinacion: e.target.value })} className="bg-black/50 border border-white/10 rounded-lg px-2.5 py-2 text-white">
-              <option value="TODAS">Destinación: Todas</option>
-              <option value="LIBRE">Libre / Funcionamiento</option>
-              <option value="RESTRINGIDO">Destinación Específica</option>
-              <option value="PENDIENTE">Pendiente Validación</option>
-            </select>
-            <input
-              type="text"
-              value={filters.codigoSearch}
-              onChange={(e) => setFilters({ ...filters, codigoSearch: e.target.value })}
-              placeholder="Código (ej. 2.1.1)"
-              className="bg-black/50 border border-white/10 rounded-lg px-2.5 py-2 text-white font-mono"
-            />
-            <input
-              type="text"
-              value={filters.conceptoSearch}
-              onChange={(e) => setFilters({ ...filters, conceptoSearch: e.target.value })}
-              placeholder="Buscar concepto..."
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 text-xs">
+            <select
+              value={yearEndFilters.periodo}
+              onChange={(e) => setYearEndFilters({ ...yearEndFilters, periodo: e.target.value as any, mes: 'TODOS' })}
               className="bg-black/50 border border-white/10 rounded-lg px-2.5 py-2 text-white"
+            >
+              <option value="ANUAL">Periodo: Anual (Ene–Dic)</option>
+              <option value="Q1">Trimestre 1 (Ene–Mar)</option>
+              <option value="Q2">Trimestre 2 (Abr–Jun)</option>
+              <option value="Q3">Trimestre 3 (Jul–Sep)</option>
+              <option value="Q4">Trimestre 4 (Oct–Dic)</option>
+              <option value="S1">Semestre 1 (Ene–Jun)</option>
+              <option value="S2">Semestre 2 (Jul–Dic)</option>
+            </select>
+            <select
+              value={yearEndFilters.mes}
+              onChange={(e) => {
+                const v = e.target.value as 'TODOS' | MonthCode12;
+                setYearEndFilters({ ...yearEndFilters, mes: v });
+                setFilters({ ...filters, mes: v });
+              }}
+              className="bg-black/50 border border-white/10 rounded-lg px-2.5 py-2 text-white"
+            >
+              <option value="TODOS">Mes: Todos (12)</option>
+              {ALL_MONTHS_12.map((m) => (
+                <option key={m} value={m}>
+                  {MONTH_LABELS_12[m]} 2026
+                </option>
+              ))}
+            </select>
+            <select
+              value={yearEndFilters.unidad}
+              onChange={(e) => {
+                setYearEndFilters({ ...yearEndFilters, unidad: e.target.value });
+                setFilters({ ...filters, unidad: e.target.value });
+              }}
+              className="bg-black/50 border border-white/10 rounded-lg px-2.5 py-2 text-white"
+            >
+              <option value="TODAS">Unidad: Todas</option>
+              {yearEndResult.filterOptions.unidades.map((u) => (
+                <option key={u} value={u}>{u}</option>
+              ))}
+            </select>
+            <select
+              value={yearEndFilters.seccion}
+              onChange={(e) => {
+                setYearEndFilters({ ...yearEndFilters, seccion: e.target.value });
+                setFilters({ ...filters, seccion: e.target.value });
+              }}
+              className="bg-black/50 border border-white/10 rounded-lg px-2.5 py-2 text-white"
+            >
+              <option value="TODAS">Sección: Todas</option>
+              {yearEndResult.filterOptions.secciones.map((s) => (
+                <option key={s} value={s}>{s}</option>
+              ))}
+            </select>
+            <select
+              value={yearEndFilters.recurso}
+              onChange={(e) => {
+                setYearEndFilters({ ...yearEndFilters, recurso: e.target.value });
+                setFilters({ ...filters, recurso: e.target.value });
+              }}
+              className="bg-black/50 border border-white/10 rounded-lg px-2.5 py-2 text-white"
+            >
+              <option value="TODOS">Recurso: Todos (22)</option>
+              {yearEndResult.filterOptions.recursos.map((r) => (
+                <option key={r} value={r}>Recurso {r}</option>
+              ))}
+            </select>
+            <select
+              value={yearEndFilters.clasificacionGasto}
+              onChange={(e) => setYearEndFilters({ ...yearEndFilters, clasificacionGasto: e.target.value as any })}
+              className="bg-black/50 border border-white/10 rounded-lg px-2.5 py-2 text-white"
+            >
+              <option value="TODAS">Clasif. Gasto: Todas</option>
+              <option value="2.1.1">2.1.1 — Personal</option>
+              <option value="2.1.2">2.1.2 — Funcionamiento</option>
+              <option value="2.1.3">2.1.3 — Transferencias</option>
+              <option value="2.1.8">2.1.8 — Tasas y multas</option>
+              <option value="2.2.2">2.2.2 — Servicio deuda</option>
+              <option value="2.3">2.3 — Inversión</option>
+            </select>
+            <select
+              value={yearEndFilters.destinacion}
+              onChange={(e) => setYearEndFilters({ ...yearEndFilters, destinacion: e.target.value as any })}
+              className="bg-black/50 border border-white/10 rounded-lg px-2.5 py-2 text-white"
+            >
+              <option value="TODAS">Destinación: Todas</option>
+              <option value="COMPATIBLE_NOMINA">Compatible Nómina / Func.</option>
+              <option value="RESTRINGIDO">Restringida (R12, R15, R16, R34, R40)</option>
+            </select>
+            <select
+              value={yearEndParams.escenarioActivo}
+              onChange={(e) => {
+                const sc = e.target.value as 'conservador' | 'base' | 'favorable';
+                setYearEndParams({ ...yearEndParams, escenarioActivo: sc });
+                setFilters({ ...filters, escenario: sc });
+              }}
+              className="bg-black/50 border border-[#ffcc29]/40 rounded-lg px-2.5 py-2 text-[#ffcc29] font-bold"
+            >
+              <option value="conservador">Escenario: Conservador</option>
+              <option value="base">Escenario: Base Institucional</option>
+              <option value="favorable">Escenario: Favorable</option>
+            </select>
+            <input
+              type="text"
+              value={yearEndFilters.conceptoSearch}
+              onChange={(e) => {
+                setYearEndFilters({ ...yearEndFilters, conceptoSearch: e.target.value });
+                setFilters({ ...filters, conceptoSearch: e.target.value });
+              }}
+              placeholder="Buscar concepto o código..."
+              className="bg-black/50 border border-white/10 rounded-lg px-2.5 py-2 text-white lg:col-span-2"
             />
           </div>
         </div>

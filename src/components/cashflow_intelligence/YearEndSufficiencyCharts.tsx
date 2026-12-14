@@ -1,6 +1,6 @@
 /**
- * 12 VISUALIZACIONES FINANCIERAS OBLIGATORIAS (Sección 24)
- * Diferenciación visual y textual: [EJEC], [PROY], [APROB], [PROP], [RESTR], [PEND].
+ * 12 VISUALIZACIONES FINANCIERAS OBLIGATORIAS (Sección 13 — Ene–Dic 2026)
+ * Diferenciación visual y textual: [EJEC], [PROY], [REF], [RESTR].
  */
 import React from 'react';
 import {
@@ -8,6 +8,8 @@ import {
   BarChart,
   Bar,
   ComposedChart,
+  AreaChart,
+  Area,
   Line,
   XAxis,
   YAxis,
@@ -61,106 +63,240 @@ function ChartCard({
   );
 }
 
-export function Chart01AforoVsRecaudo({ res }: { res: YearEndSufficiencyResult }) {
+/* 1. Ingresos y gastos mensuales de enero a diciembre */
+export function Chart01Mensual12M({ res }: { res: YearEndSufficiencyResult }) {
   return (
     <ChartCard
       num={1}
-      title="Comparación entre Aforo Reportado y Recaudo Observado por Recurso (Top 12)"
-      subtitle="Millones de COP ($M) • Excluye UNISALUD"
-      badge="[EJEC] vs [AFORO]"
-      note="Fuente: Ingresos consolidados(1).csv. El recaudo refleja 4T (Oct–Dic) más acumulados Ene–Sep que el usuario cargue."
+      title="Ingresos y Gastos Mensuales de Enero a Diciembre 2026"
+      subtitle="Millones de COP ($M) • Ejecución registrada Ene–Dic + Diciembre Proyectado"
+      badge="[EJEC] vs [PROY]"
+      note="Fuente: Ingresos Flujo.csv y Gastos Flujo.csv (ex-UNISALUD). Pico de enero en gastos ($88.736 M) refleja compromisos anuales."
     >
       <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={res.charts12.c1_aforoVsRecaudoRecurso} margin={{ top: 8, right: 12, left: 0, bottom: 4 }}>
+        <ComposedChart data={res.charts12.c1_mensual12m} margin={{ top: 8, right: 12, left: 0, bottom: 4 }}>
+          <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
+          <XAxis dataKey="mes" tick={{ fill: '#a1a1aa', fontSize: 9 }} />
+          <YAxis tick={{ fill: '#a1a1aa', fontSize: 10 }} />
+          <Tooltip contentStyle={TOOLTIP_STYLE} formatter={(v: any) => [`$${Number(v).toLocaleString('es-CO')} M`, '']} />
+          <Legend wrapperStyle={{ fontSize: 10 }} />
+          <ReferenceLine y={0} stroke="rgba(255,255,255,0.2)" />
+          <Bar dataKey="ingresosM" name="Ingresos ($M)" fill="#10b981" radius={[3, 3, 0, 0]} />
+          <Bar dataKey="gastosM" name="Gastos ($M)" fill="#f43f5e" radius={[3, 3, 0, 0]} />
+          <Line type="monotone" dataKey="netoM" name="Diferencial Neto ($M)" stroke="#ffcc29" strokeWidth={2} dot={{ r: 3 }} />
+        </ComposedChart>
+      </ResponsiveContainer>
+    </ChartCard>
+  );
+}
+
+/* 2. Ejecución acumulada de ingresos y gastos */
+export function Chart02Acumulado12M({ res }: { res: YearEndSufficiencyResult }) {
+  return (
+    <ChartCard
+      num={2}
+      title="Ejecución Acumulada de Ingresos y Gastos (Ene–Dic 2026)"
+      subtitle="Millones de COP ($M) acumulados • Brecha presupuestal acumulada positiva"
+      badge="[EJEC ACUM]"
+      note="Recaudo acumulado Ene–Dic: 91,92% del aforo (96,54% ex-recursos del balance). Gastos acumulados: 82,76%."
+    >
+      <ResponsiveContainer width="100%" height="100%">
+        <AreaChart data={res.charts12.c2_acumulado12m} margin={{ top: 8, right: 12, left: 0, bottom: 4 }}>
+          <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
+          <XAxis dataKey="mes" tick={{ fill: '#a1a1aa', fontSize: 10 }} />
+          <YAxis tick={{ fill: '#a1a1aa', fontSize: 10 }} />
+          <Tooltip contentStyle={TOOLTIP_STYLE} formatter={(v: any) => [`$${Number(v).toLocaleString('es-CO')} M`, '']} />
+          <Legend wrapperStyle={{ fontSize: 10 }} />
+          <Area type="monotone" dataKey="ingAcumM" name="Ingresos Acumulados ($M)" stroke="#10b981" fill="rgba(16,185,129,0.22)" strokeWidth={2.2} />
+          <Area type="monotone" dataKey="gasAcumM" name="Gastos Acumulados ($M)" stroke="#38bdf8" fill="rgba(56,189,248,0.18)" strokeWidth={2.2} />
+        </AreaChart>
+      </ResponsiveContainer>
+    </ChartCard>
+  );
+}
+
+/* 3. Evolución del saldo de caja institucional */
+export function Chart03EvolucionCaja({ res }: { res: YearEndSufficiencyResult }) {
+  return (
+    <ChartCard
+      num={3}
+      title="Evolución del Saldo de Caja Institucional (29-Oct a 31-Dic Proy.)"
+      subtitle="Millones de COP ($M) • Bancos Globales vs Propios y Funcionamiento"
+      badge="[REF] → [PROY]"
+      note="Referencias Tesorería: 29-oct ($112.487 M), 31-oct ($129.880 M), 30-nov ($139.485 M; Propios/Func $88.865 M)."
+    >
+      <ResponsiveContainer width="100%" height="100%">
+        <ComposedChart data={res.charts12.c3_evolucionCaja} margin={{ top: 8, right: 12, left: 0, bottom: 4 }}>
+          <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
+          <XAxis dataKey="fecha" tick={{ fill: '#a1a1aa', fontSize: 10 }} />
+          <YAxis tick={{ fill: '#a1a1aa', fontSize: 10 }} />
+          <Tooltip contentStyle={TOOLTIP_STYLE} formatter={(v: any) => (v === null ? ['N/D', ''] : [`$${Number(v).toLocaleString('es-CO')} M`, ''])} />
+          <Legend wrapperStyle={{ fontSize: 10 }} />
+          <Bar dataKey="globalM" name="Saldo Global Bancos ($M)" fill="#38bdf8" radius={[4, 4, 0, 0]} />
+          <Line type="monotone" dataKey="propiosFuncM" name="Propios y Funcionamiento ($M)" stroke="#ffcc29" strokeWidth={2.5} strokeDasharray="5 3" connectNulls dot={{ r: 5 }} />
+        </ComposedChart>
+      </ResponsiveContainer>
+    </ChartCard>
+  );
+}
+
+/* 4. Comparación entre ejecución y proyección */
+export function Chart04EjecucionVsProyeccion({ res }: { res: YearEndSufficiencyResult }) {
+  return (
+    <ChartCard
+      num={4}
+      title="Comparación entre Ejecución Registrada y Proyección Pendiente de Cierre"
+      subtitle="Millones de COP ($M) • Barras apiladas [EJEC] + [PROY PEND]"
+      badge="[EJEC] + [PROY]"
+      note="Evita doble contabilización: Proyección total = Ejecución registrada Ene–Dic + Saldo pendiente proyectado diciembre."
+    >
+      <ResponsiveContainer width="100%" height="100%">
+        <BarChart data={res.charts12.c4_ejecucionVsProyeccion} margin={{ top: 8, right: 12, left: 0, bottom: 4 }}>
+          <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
+          <XAxis dataKey="categoria" tick={{ fill: '#a1a1aa', fontSize: 9 }} />
+          <YAxis tick={{ fill: '#a1a1aa', fontSize: 10 }} />
+          <Tooltip contentStyle={TOOLTIP_STYLE} formatter={(v: any) => [`$${Number(v).toLocaleString('es-CO')} M`, '']} />
+          <Legend wrapperStyle={{ fontSize: 10 }} />
+          <Bar dataKey="ejecutadoM" stackId="a" name="Ejecutado Registrado [EJEC] ($M)" fill="#38bdf8" />
+          <Bar dataKey="proyeccionPendM" stackId="a" name="Pendiente Diciembre [PROY] ($M)" fill="#ffcc29" radius={[4, 4, 0, 0]} />
+        </BarChart>
+      </ResponsiveContainer>
+    </ChartCard>
+  );
+}
+
+/* 5. Composición de ingresos por fuente de financiación */
+export function Chart05ComposicionIngresos({ res }: { res: YearEndSufficiencyResult }) {
+  return (
+    <ChartCard
+      num={5}
+      title="Composición de los Ingresos Anuales por Fuente de Financiación (Top 10)"
+      subtitle="Millones de COP ($M) • Azul/Verde: Compatible | Ámbar: Restringido"
+      badge="[COMPAT] vs [RESTR]"
+      note="Fuente: Ingresos Flujo.csv (Ene–Dic 2026). R10.0 Aportes Nación concentra el mayor volumen institucional."
+    >
+      <ResponsiveContainer width="100%" height="100%">
+        <BarChart data={res.charts12.c5_composicionIngresosFuente} layout="vertical" margin={{ top: 4, right: 18, left: 10, bottom: 4 }}>
+          <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
+          <XAxis type="number" tick={{ fill: '#a1a1aa', fontSize: 10 }} />
+          <YAxis type="category" dataKey="recurso" width={54} tick={{ fill: '#e4e4e7', fontSize: 10 }} />
+          <Tooltip contentStyle={TOOLTIP_STYLE} formatter={(v: any) => [`$${Number(v).toLocaleString('es-CO')} M`, 'Recaudo Ene–Dic']} />
+          <Bar dataKey="recaudoM" name="Recaudo Ene–Dic ($M)" radius={[0, 4, 4, 0]}>
+            {res.charts12.c5_composicionIngresosFuente.map((d, i) => (
+              <Cell key={i} fill={d.restringido ? '#f59e0b' : '#10b981'} />
+            ))}
+          </Bar>
+        </BarChart>
+      </ResponsiveContainer>
+    </ChartCard>
+  );
+}
+
+/* 6. Composición de gastos por clasificación presupuestal */
+export function Chart06ComposicionGastos({ res }: { res: YearEndSufficiencyResult }) {
+  return (
+    <ChartCard
+      num={6}
+      title="Composición de Gastos por Clasificación Presupuestal (2.1.1 a 2.3)"
+      subtitle="Millones de COP ($M) • Ejecutado Ene–Dic + Pendiente Diciembre"
+      badge="[2.1.1–2.3]"
+      note="Fuente: Gastos Flujo.csv + Parámetro VAFI 2.1.1 ($75.930 M pendientes dic)."
+    >
+      <ResponsiveContainer width="100%" height="100%">
+        <BarChart data={res.charts12.c6_composicionGastosClasif} margin={{ top: 8, right: 12, left: 0, bottom: 4 }}>
+          <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
+          <XAxis dataKey="codigo" tick={{ fill: '#a1a1aa', fontSize: 10 }} />
+          <YAxis tick={{ fill: '#a1a1aa', fontSize: 10 }} />
+          <Tooltip contentStyle={TOOLTIP_STYLE} formatter={(v: any) => [`$${Number(v).toLocaleString('es-CO')} M`, '']} />
+          <Legend wrapperStyle={{ fontSize: 10 }} />
+          <Bar dataKey="ejecutadoM" stackId="g" name="Ejecutado Ene–Dic [EJEC] ($M)" fill="#38bdf8" />
+          <Bar dataKey="dicPendM" stackId="g" name="Pendiente Dic [PROY] ($M)" fill="#ffcc29" radius={[4, 4, 0, 0]} />
+        </BarChart>
+      </ResponsiveContainer>
+    </ChartCard>
+  );
+}
+
+/* 7. Comparación entre aforo, recaudo y reaforo potencial */
+export function Chart07AforoRecaudoReaforo({ res }: { res: YearEndSufficiencyResult }) {
+  return (
+    <ChartCard
+      num={7}
+      title="Comparación entre Aforo Vigente, Recaudo Acumulado y Reaforo Potencial"
+      subtitle="Millones de COP ($M) • Recursos con reaforo materializado y principales fuentes"
+      badge="[REAFORO ANUAL]"
+      note="7 recursos superan el aforo vigente en Ene–Dic por $17.655,28 M ($17.429,67 M compatibles: R32, R14, R10.0, R18)."
+    >
+      <ResponsiveContainer width="100%" height="100%">
+        <BarChart data={res.charts12.c7_aforoRecaudoReaforo} margin={{ top: 8, right: 12, left: 0, bottom: 4 }}>
           <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
           <XAxis dataKey="recurso" tick={{ fill: '#a1a1aa', fontSize: 10 }} />
           <YAxis tick={{ fill: '#a1a1aa', fontSize: 10 }} />
           <Tooltip contentStyle={TOOLTIP_STYLE} formatter={(v: any) => [`$${Number(v).toLocaleString('es-CO')} M`, '']} />
           <Legend wrapperStyle={{ fontSize: 10 }} />
-          <Bar dataKey="aforoM" name="Aforo Reportado ($M)" fill="#64748b" radius={[4, 4, 0, 0]} />
-          <Bar dataKey="recaudoM" name="Recaudo Observado [EJEC] ($M)" fill="#38bdf8" radius={[4, 4, 0, 0]} />
+          <Bar dataKey="aforoM" name="Aforo Vigente ($M)" fill="#64748b" radius={[3, 3, 0, 0]} />
+          <Bar dataKey="recaudoM" name="Recaudo Ene–Dic ($M)" fill="#38bdf8" radius={[3, 3, 0, 0]} />
+          <Bar dataKey="reaforoM" name="Reaforo Materializado ($M)" fill="#10b981" radius={[3, 3, 0, 0]} />
         </BarChart>
       </ResponsiveContainer>
     </ChartCard>
   );
 }
 
-export function Chart02ApropVsEjecClasificacion({ res }: { res: YearEndSufficiencyResult }) {
+/* 8. Comparación entre apropiación, ejecución y saldo disponible */
+export function Chart08ApropEjecSaldo({ res }: { res: YearEndSufficiencyResult }) {
   return (
     <ChartCard
-      num={2}
-      title="Apropiación Reportada vs Ejecución 4M y Proyección Diciembre por Clasificación"
-      subtitle="Millones de COP ($M) • 2.1.1 a 2.3"
-      badge="[EJEC] • [PROY]"
-      note="Fuente: Gastos Mensuales(1).csv + Parámetro VAFI 2.1.1 ($76.000 M)."
+      num={8}
+      title="Comparación entre Apropiación, Ejecución Acumulada y Saldo Disponible"
+      subtitle="Millones de COP ($M) • Clasificaciones presupuestales 2.1.1 a 2.3"
+      badge="[APROP vs SALDO]"
+      note="Saldo apropiación 2.1.1 ($73.852,76 M) frente a $75.930,03 M pendientes evidencia brecha presupuestal de $2.077,27 M."
     >
       <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={res.charts12.c2_apropVsEjecClasificacion} margin={{ top: 8, right: 12, left: 0, bottom: 4 }}>
+        <BarChart data={res.charts12.c8_apropEjecSaldo} margin={{ top: 8, right: 12, left: 0, bottom: 4 }}>
           <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
           <XAxis dataKey="clasificacion" tick={{ fill: '#a1a1aa', fontSize: 10 }} />
           <YAxis tick={{ fill: '#a1a1aa', fontSize: 10 }} />
           <Tooltip contentStyle={TOOLTIP_STYLE} formatter={(v: any) => [`$${Number(v).toLocaleString('es-CO')} M`, '']} />
           <Legend wrapperStyle={{ fontSize: 10 }} />
-          <Bar dataKey="apropM" name="Apropiación Reportada ($M)" fill="#475569" radius={[4, 4, 0, 0]} />
-          <Bar dataKey="ejec4mM" name="Ejecutado Sep–Dic [EJEC] ($M)" fill="#38bdf8" radius={[4, 4, 0, 0]} />
-          <Bar dataKey="dicProyM" name="Dic Total [PROY] ($M)" fill="#ffcc29" radius={[4, 4, 0, 0]} />
+          <Bar dataKey="apropM" name="Apropiación Vigente ($M)" fill="#475569" radius={[3, 3, 0, 0]} />
+          <Bar dataKey="ejecM" name="Ejecutado Ene–Dic ($M)" fill="#38bdf8" radius={[3, 3, 0, 0]} />
+          <Bar dataKey="saldoM" name="Saldo Disponible ($M)" fill="#a855f7" radius={[3, 3, 0, 0]} />
         </BarChart>
       </ResponsiveContainer>
     </ChartCard>
   );
 }
 
-export function Chart03RankingExceso({ res }: { res: YearEndSufficiencyResult }) {
+/* 9. Cobertura financiera de la nómina de diciembre */
+export function Chart09CoberturaNomina({ res }: { res: YearEndSufficiencyResult }) {
   return (
     <ChartCard
-      num={3}
-      title="Ranking de Rubros con Exceso de Recaudo 4T sobre Aforo (excl. R33 consolidado)"
-      subtitle="Millones de COP ($M) • Situación A candidatos a reaforo"
-      badge="[PROP] REAFORO"
-      note="Fuente: Ingresos consolidados(1).csv. Excluye convenios R33 cuyo aforo está agrupado por unidad."
+      num={9}
+      title="Cobertura Financiera y Presupuestal de la Nómina de Diciembre ($76.000 M)"
+      subtitle="Millones de COP ($M) • Requerimiento vs Saldo 2.1.1 vs Liquidez Compatible"
+      badge={`COB: ${(res.resumen.coberturaInmediataNominaPct || 0).toFixed(1)}%`}
+      note="Excluye R12, R15, R16.*, R34 y R40. Separa liquidez inmediata ($88.865 M) de ingresos futuros confirmados."
     >
       <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={res.charts12.c3_rankingExcesoRubros} layout="vertical" margin={{ top: 4, right: 18, left: 10, bottom: 4 }}>
+        <BarChart data={res.charts12.c9_coberturaNomina} margin={{ top: 8, right: 12, left: 0, bottom: 4 }}>
           <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
-          <XAxis type="number" tick={{ fill: '#a1a1aa', fontSize: 10 }} />
-          <YAxis type="category" dataKey="label" width={145} tick={{ fill: '#e4e4e7', fontSize: 9 }} />
-          <Tooltip contentStyle={TOOLTIP_STYLE} formatter={(v: any) => [`$${Number(v).toLocaleString('es-CO')} M`, 'Exceso 4T']} />
-          <Bar dataKey="excesoM" name="Exceso Efectivo 4T ($M)" fill="#10b981" radius={[0, 4, 4, 0]} />
-        </BarChart>
-      </ResponsiveContainer>
-    </ChartCard>
-  );
-}
-
-export function Chart04CascadaReaforo({ res }: { res: YearEndSufficiencyResult }) {
-  return (
-    <ChartCard
-      num={4}
-      title="Cascada del Reaforo y Modificaciones Presupuestales (Vigente vs Ajustado)"
-      subtitle="Millones de COP ($M) • Separación Aprobado vs Propuesto CSU"
-      badge="[APROB] vs [PROP]"
-      note="Fuente: Simulador de Modificaciones CSU. Los movimientos propuestos no alteran el presupuesto vigente oficial."
-    >
-      <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={res.charts12.c4_cascadaReaforo} margin={{ top: 8, right: 12, left: 0, bottom: 4 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
-          <XAxis dataKey="paso" tick={{ fill: '#a1a1aa', fontSize: 9 }} />
+          <XAxis dataKey="indicador" tick={{ fill: '#a1a1aa', fontSize: 9 }} />
           <YAxis tick={{ fill: '#a1a1aa', fontSize: 10 }} />
           <Tooltip contentStyle={TOOLTIP_STYLE} formatter={(v: any) => [`$${Number(v).toLocaleString('es-CO')} M`, 'Valor']} />
-          <Bar dataKey="valorM" name="Valor ($M)" radius={[4, 4, 0, 0]}>
-            {res.charts12.c4_cascadaReaforo.map((d, i) => (
+          <Bar dataKey="valorM" name="Millones COP ($M)" radius={[5, 5, 0, 0]}>
+            {res.charts12.c9_coberturaNomina.map((d, i) => (
               <Cell
                 key={i}
                 fill={
-                  d.tipo === 'base'
-                    ? '#38bdf8'
-                    : d.tipo === 'aprob'
-                      ? '#10b981'
-                      : d.tipo === 'prop'
-                        ? '#f59e0b'
-                        : d.tipo === 'neg'
-                          ? '#f43f5e'
-                          : '#ffcc29'
+                  d.tipo === 'req'
+                    ? '#f43f5e'
+                    : d.tipo === 'aprop'
+                      ? '#f59e0b'
+                      : d.tipo === 'liq'
+                        ? '#10b981'
+                        : '#38bdf8'
                 }
               />
             ))}
@@ -171,100 +307,79 @@ export function Chart04CascadaReaforo({ res }: { res: YearEndSufficiencyResult }
   );
 }
 
-export function Chart05EvolucionPersonal({ res }: { res: YearEndSufficiencyResult }) {
+/* 10. Flujo de caja del cuarto trimestre */
+export function Chart10FlujoCuartoTrimestre({ res }: { res: YearEndSufficiencyResult }) {
   return (
     <ChartCard
-      num={5}
-      title="Evolución Mensual de Gastos de Personal (2.1.1) — Sep a Dic ($76.000 M)"
-      subtitle="Millones de COP ($M) • Efecto cierre de vigencia (primas, prestaciones, aportes)"
-      badge="[EJEC] • [PROY VAFI]"
-      note="Fuente: Gastos Mensuales(1).csv (Sep–Dic corte) y parámetro institucional VAFI ($76.000 M)."
+      num={10}
+      title="Flujo de Caja del Cuarto Trimestre de 2026 (Oct, Nov, Dic Reg y Dic Proy)"
+      subtitle="Millones de COP ($M) • Entradas, Salidas y Flujo Neto Q4"
+      badge="[Q4 2026]"
+      note="Diferencia explícitamente octubre/noviembre ejecutados, diciembre registrado y diciembre proyectado total."
     >
       <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={res.charts12.c5_evolucionPersonal} margin={{ top: 8, right: 12, left: 0, bottom: 4 }}>
+        <ComposedChart data={res.charts12.c10_flujoCuartoTrimestre} margin={{ top: 8, right: 12, left: 0, bottom: 4 }}>
           <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
-          <XAxis dataKey="mes" tick={{ fill: '#a1a1aa', fontSize: 10 }} />
-          <YAxis tick={{ fill: '#a1a1aa', fontSize: 10 }} />
-          <Tooltip contentStyle={TOOLTIP_STYLE} formatter={(v: any) => [`$${Number(v).toLocaleString('es-CO')} M`, 'Personal 2.1.1']} />
-          <Bar dataKey="valorM" name="Gastos de Personal ($M)" radius={[6, 6, 0, 0]}>
-            {res.charts12.c5_evolucionPersonal.map((d, i) => (
-              <Cell key={i} fill={d.tipo === 'proy' ? '#ffcc29' : '#38bdf8'} />
-            ))}
-          </Bar>
-        </BarChart>
-      </ResponsiveContainer>
-    </ChartCard>
-  );
-}
-
-export function Chart06DicVsMesesAnteriores({ res }: { res: YearEndSufficiencyResult }) {
-  return (
-    <ChartCard
-      num={6}
-      title="Comparación del Gasto de Diciembre frente a Sep, Oct y Nov (Personal vs Otros)"
-      subtitle="Millones de COP ($M) • Barras apiladas por composición"
-      badge="[EJEC] vs [PROY]"
-      note="Fuente: Gastos Mensuales(1).csv + Proyección de cierre del escenario activo."
-    >
-      <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={res.charts12.c6_dicVsMesesAnteriores} margin={{ top: 8, right: 12, left: 0, bottom: 4 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
-          <XAxis dataKey="mes" tick={{ fill: '#a1a1aa', fontSize: 10 }} />
-          <YAxis tick={{ fill: '#a1a1aa', fontSize: 10 }} />
-          <Tooltip contentStyle={TOOLTIP_STYLE} formatter={(v: any) => [`$${Number(v).toLocaleString('es-CO')} M`, '']} />
-          <Legend wrapperStyle={{ fontSize: 10 }} />
-          <Bar dataKey="personalM" stackId="a" name="2.1.1 Personal ($M)" fill="#ffcc29" />
-          <Bar dataKey="otrosM" stackId="a" name="Otros Gastos 2.1.2–2.3 ($M)" fill="#38bdf8" radius={[4, 4, 0, 0]} />
-        </BarChart>
-      </ResponsiveContainer>
-    </ChartCard>
-  );
-}
-
-export function Chart07FlujoMensual({ res }: { res: YearEndSufficiencyResult }) {
-  return (
-    <ChartCard
-      num={7}
-      title="Flujo de Caja Mensual Institucional (Sep–Dic 2026)"
-      subtitle="Millones de COP ($M) • Ingresos, Gastos y Diferencial Neto"
-      badge="[EJEC] • [PROY]"
-      note="Nota: Septiembre solo dispone de columna de gastos en CSV; Diciembre refleja escenario activo."
-    >
-      <ResponsiveContainer width="100%" height="100%">
-        <ComposedChart data={res.charts12.c7_flujoCajaMensual} margin={{ top: 8, right: 12, left: 0, bottom: 4 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
-          <XAxis dataKey="mes" tick={{ fill: '#a1a1aa', fontSize: 10 }} />
+          <XAxis dataKey="periodo" tick={{ fill: '#a1a1aa', fontSize: 10 }} />
           <YAxis tick={{ fill: '#a1a1aa', fontSize: 10 }} />
           <Tooltip contentStyle={TOOLTIP_STYLE} formatter={(v: any) => [`$${Number(v).toLocaleString('es-CO')} M`, '']} />
           <Legend wrapperStyle={{ fontSize: 10 }} />
           <ReferenceLine y={0} stroke="rgba(255,255,255,0.2)" />
           <Bar dataKey="ingresosM" name="Ingresos ($M)" fill="#10b981" radius={[4, 4, 0, 0]} />
-          <Bar dataKey="gastosM" name="Gastos ($M)" fill="#f43f5e" radius={[4, 4, 0, 0]} />
-          <Line type="monotone" dataKey="netoM" name="Diferencial Neto ($M)" stroke="#ffcc29" strokeWidth={2.5} dot={{ r: 4 }} />
+          <Bar dataKey="egresosM" name="Egresos ($M)" fill="#f43f5e" radius={[4, 4, 0, 0]} />
+          <Line type="monotone" dataKey="netoM" name="Flujo Neto ($M)" stroke="#ffcc29" strokeWidth={2.5} dot={{ r: 4 }} />
         </ComposedChart>
       </ResponsiveContainer>
     </ChartCard>
   );
 }
 
-export function Chart08CascadaSaldoDic({ res }: { res: YearEndSufficiencyResult }) {
+/* 11. Comparación de escenarios financieros */
+export function Chart11ComparacionEscenarios({ res }: { res: YearEndSufficiencyResult }) {
   return (
     <ChartCard
-      num={8}
-      title="Cascada del Saldo Inicial (30-Nov) al Saldo Final Proyectado de Diciembre"
-      subtitle={`Millones de COP ($M) • Escenario ${res.escActivo.nombre}`}
-      badge="[REF] → [PROY]"
-      note="Existencias bancarias globales de referencia (incluyen fuentes restringidas); evaluar cobertura nómina solo sobre saldo compatible."
+      num={11}
+      title="Comparación de Escenarios Financieros (Conservador, Base, Favorable)"
+      subtitle="Millones de COP ($M) • Todos mantienen nómina en $76.000 M"
+      badge="[SIMULADO]"
+      note="Escenario Base constituye el escenario principal para la presentación del informe institucional al CSU."
     >
       <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={res.charts12.c8_cascadaSaldoDic} margin={{ top: 8, right: 12, left: 0, bottom: 4 }}>
+        <BarChart data={res.charts12.c11_comparacionEscenarios} margin={{ top: 8, right: 12, left: 0, bottom: 4 }}>
+          <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
+          <XAxis dataKey="escenario" tick={{ fill: '#a1a1aa', fontSize: 10 }} />
+          <YAxis tick={{ fill: '#a1a1aa', fontSize: 10 }} />
+          <Tooltip contentStyle={TOOLTIP_STYLE} formatter={(v: any) => [`$${Number(v).toLocaleString('es-CO')} M`, '']} />
+          <Legend wrapperStyle={{ fontSize: 10 }} />
+          <ReferenceLine y={0} stroke="rgba(255,255,255,0.2)" />
+          <Bar dataKey="saldoGlobalM" name="Saldo Global Proy. ($M)" fill="#38bdf8" radius={[4, 4, 0, 0]} />
+          <Bar dataKey="saldoCompatM" name="Saldo Compatible Proy. ($M)" fill="#10b981" radius={[4, 4, 0, 0]} />
+          <Bar dataKey="brechaM" name="Brecha Compatible ($M)" fill="#f43f5e" radius={[4, 4, 0, 0]} />
+        </BarChart>
+      </ResponsiveContainer>
+    </ChartCard>
+  );
+}
+
+/* 12. Gráfico de cascada del cierre financiero de diciembre */
+export function Chart12CascadaCierreDic({ res }: { res: YearEndSufficiencyResult }) {
+  return (
+    <ChartCard
+      num={12}
+      title="Gráfico de Cascada del Cierre Financiero de Diciembre 2026"
+      subtitle={`Millones de COP ($M) • Escenario ${res.escActivo.nombre}`}
+      badge="[CASCADA DIC]"
+      note="Identidad contable: Saldo Final 31-Dic = Saldo Inicial 30-Nov + Entradas Dic − Nómina ($76k M) − Otros Gastos Dic."
+    >
+      <ResponsiveContainer width="100%" height="100%">
+        <BarChart data={res.charts12.c12_cascadaCierreDic} margin={{ top: 8, right: 12, left: 0, bottom: 4 }}>
           <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
           <XAxis dataKey="paso" tick={{ fill: '#a1a1aa', fontSize: 9 }} />
           <YAxis tick={{ fill: '#a1a1aa', fontSize: 10 }} />
           <Tooltip contentStyle={TOOLTIP_STYLE} formatter={(v: any) => [`$${Number(v).toLocaleString('es-CO')} M`, 'Monto']} />
-          <ReferenceLine y={0} stroke="rgba(255,255,255,0.2)" />
-          <Bar dataKey="valorM" name="Millones COP" radius={[4, 4, 0, 0]}>
-            {res.charts12.c8_cascadaSaldoDic.map((d, i) => (
+          <ReferenceLine y={0} stroke="rgba(255,255,255,0.25)" />
+          <Bar dataKey="valorM" name="Flujo / Saldo ($M)" radius={[4, 4, 0, 0]}>
+            {res.charts12.c12_cascadaCierreDic.map((d, i) => (
               <Cell
                 key={i}
                 fill={
@@ -285,101 +400,15 @@ export function Chart08CascadaSaldoDic({ res }: { res: YearEndSufficiencyResult 
   );
 }
 
-export function Chart09FuentesNomina({ res }: { res: YearEndSufficiencyResult }) {
-  return (
-    <ChartCard
-      num={9}
-      title="Distribución de las Fuentes de Financiación de Nómina (2.1.1 — Top 10)"
-      subtitle="Apropiación anual 2.1.1 ($M) • 100% en fuentes compatibles ($0 en restringidos)"
-      badge="[COMPATIBLE]"
-      note="Fuente: Gastos Mensuales(1).csv. R12, R15, R16.*, R34 y R40 presentan $0,00 de apropiación en 2.1.1."
-    >
-      <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={res.charts12.c9_fuentesFinanciacionNomina} margin={{ top: 8, right: 12, left: 0, bottom: 4 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
-          <XAxis dataKey="recurso" tick={{ fill: '#a1a1aa', fontSize: 10 }} />
-          <YAxis tick={{ fill: '#a1a1aa', fontSize: 10 }} />
-          <Tooltip contentStyle={TOOLTIP_STYLE} formatter={(v: any) => [`$${Number(v).toLocaleString('es-CO')} M`, 'Apropiación 2.1.1']} />
-          <Bar dataKey="aprop211M" name="Apropiación 2.1.1 ($M)" fill="#10b981" radius={[4, 4, 0, 0]} />
-        </BarChart>
-      </ResponsiveContainer>
-    </ChartCard>
-  );
-}
-
-export function Chart10CoberturaPorRecurso({ res }: { res: YearEndSufficiencyResult }) {
-  return (
-    <ChartCard
-      num={10}
-      title="Diferencial 4T por Recurso (Compatible vs Restringido — Sin Compensación Cruzada)"
-      subtitle="Millones de COP ($M) • Ámbar = Restringido (excluido de nómina)"
-      badge="[COMPAT] vs [RESTR]"
-      note="Por principio de especialización presupuestal, los excedentes de una fuente no compensan automáticamente faltantes de otra."
-    >
-      <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={res.charts12.c10_coberturaPorRecurso} margin={{ top: 8, right: 12, left: 0, bottom: 4 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
-          <XAxis dataKey="recurso" tick={{ fill: '#a1a1aa', fontSize: 10 }} />
-          <YAxis tick={{ fill: '#a1a1aa', fontSize: 10 }} />
-          <Tooltip contentStyle={TOOLTIP_STYLE} formatter={(v: any) => [`$${Number(v).toLocaleString('es-CO')} M`, 'Diferencial 4T']} />
-          <ReferenceLine y={0} stroke="rgba(255,255,255,0.25)" />
-          <Bar dataKey="diferencial4TM" name="Diferencial 4T ($M)" radius={[4, 4, 0, 0]}>
-            {res.charts12.c10_coberturaPorRecurso.map((d, i) => (
-              <Cell key={i} fill={d.restringido ? '#f59e0b' : d.diferencial4TM >= 0 ? '#10b981' : '#f43f5e'} />
-            ))}
-          </Bar>
-        </BarChart>
-      </ResponsiveContainer>
-    </ChartCard>
-  );
-}
-
-export function Chart11ComparacionEscenarios({ res }: { res: YearEndSufficiencyResult }) {
-  return (
-    <ChartCard
-      num={11}
-      title="Comparación de Escenarios de Cierre 2026 (Conservador, Base, Favorable)"
-      subtitle="Millones de COP ($M) • Nómina $76.000 M constante en los 3 escenarios"
-      badge="[PROY] 3 ESCENARIOS"
-      note="Compara saldo final global proyectado, saldo compatible post-obligaciones y brecha potencial."
-    >
-      <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={res.charts12.c11_comparacionEscenarios} margin={{ top: 8, right: 12, left: 0, bottom: 4 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
-          <XAxis dataKey="escenario" tick={{ fill: '#a1a1aa', fontSize: 10 }} />
-          <YAxis tick={{ fill: '#a1a1aa', fontSize: 10 }} />
-          <Tooltip contentStyle={TOOLTIP_STYLE} formatter={(v: any) => [`$${Number(v).toLocaleString('es-CO')} M`, '']} />
-          <Legend wrapperStyle={{ fontSize: 10 }} />
-          <ReferenceLine y={0} stroke="rgba(255,255,255,0.2)" />
-          <Bar dataKey="saldoGlobalM" name="Saldo Global Proy. ($M)" fill="#38bdf8" radius={[4, 4, 0, 0]} />
-          <Bar dataKey="saldoCompatM" name="Saldo Compatible Proy. ($M)" fill="#10b981" radius={[4, 4, 0, 0]} />
-          <Bar dataKey="brechaM" name="Brecha Liquidez ($M)" fill="#f43f5e" radius={[4, 4, 0, 0]} />
-        </BarChart>
-      </ResponsiveContainer>
-    </ChartCard>
-  );
-}
-
-export function Chart12EvolucionTesoreria({ res }: { res: YearEndSufficiencyResult }) {
-  return (
-    <ChartCard
-      num={12}
-      title="Evolución de la Disponibilidad de Tesorería (Global vs Propios y Funcionamiento)"
-      subtitle="Millones de COP ($M) • Referencias 29-oct, 31-oct, 30-nov y Proyección 31-dic"
-      badge="[REF] → [PROY]"
-      note="Fuente: Referencias reportadas Sección 14 (sujetas a conciliación oficial con estados de bancos y exclusión UNISALUD)."
-    >
-      <ResponsiveContainer width="100%" height="100%">
-        <ComposedChart data={res.charts12.c12_evolucionTesoreria} margin={{ top: 8, right: 12, left: 0, bottom: 4 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
-          <XAxis dataKey="fecha" tick={{ fill: '#a1a1aa', fontSize: 10 }} />
-          <YAxis tick={{ fill: '#a1a1aa', fontSize: 10 }} />
-          <Tooltip contentStyle={TOOLTIP_STYLE} formatter={(v: any) => [v != null ? `$${Number(v).toLocaleString('es-CO')} M` : 'No reportado', '']} />
-          <Legend wrapperStyle={{ fontSize: 10 }} />
-          <Bar dataKey="globalM" name="Saldo Global Bancos ($M)" fill="#38bdf8" radius={[4, 4, 0, 0]} />
-          <Line type="monotone" dataKey="propiosFuncM" name="Propios y Funcionamiento ($M)" stroke="#ffcc29" strokeWidth={3} dot={{ r: 5 }} connectNulls />
-        </ComposedChart>
-      </ResponsiveContainer>
-    </ChartCard>
-  );
-}
+// Backward-compatible aliases so existing panel imports stay seamlessly aligned
+export const Chart01AforoVsRecaudo = Chart07AforoRecaudoReaforo;
+export const Chart02ApropVsEjecClasificacion = Chart08ApropEjecSaldo;
+export const Chart03RankingExceso = Chart05ComposicionIngresos;
+export const Chart04CascadaReaforo = Chart04EjecucionVsProyeccion;
+export const Chart05EvolucionPersonal = Chart06ComposicionGastos;
+export const Chart06DicVsMesesAnteriores = Chart02Acumulado12M;
+export const Chart07FlujoMensual = Chart01Mensual12M;
+export const Chart08CascadaSaldoDic = Chart12CascadaCierreDic;
+export const Chart09FuentesNomina = Chart09CoberturaNomina;
+export const Chart10CoberturaPorRecurso = Chart10FlujoCuartoTrimestre;
+export const Chart12EvolucionTesoreria = Chart03EvolucionCaja;
