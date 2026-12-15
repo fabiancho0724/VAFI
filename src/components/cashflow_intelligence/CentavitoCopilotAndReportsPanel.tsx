@@ -12,22 +12,24 @@ import {
   BENCHMARK_COPILOT_QUESTIONS,
   CopilotAnswer,
 } from '../../lib/centavitoCashFlowCopilot';
+import { CierreFiscal2026ResultTS } from '../../lib/cierreFiscal2026Engine';
 
 interface Props {
   result: CashFlowIntelligenceResult;
   filters: CashFlowFilters;
+  cierreFiscal?: CierreFiscal2026ResultTS;
 }
 
-export function CentavitoCopilotAndReportsPanel({ result, filters }: Props) {
+export function CentavitoCopilotAndReportsPanel({ result, filters, cierreFiscal }: Props) {
   const [input, setInput] = useState('');
   const [history, setHistory] = useState<CopilotAnswer[]>(() => [
-    answerCashFlowCopilotQuestion(BENCHMARK_COPILOT_QUESTIONS[0], result, filters),
+    answerCashFlowCopilotQuestion(BENCHMARK_COPILOT_QUESTIONS[0], result, filters, cierreFiscal),
   ]);
 
   const handleAsk = (qText: string) => {
     const trimmed = qText.trim();
     if (!trimmed) return;
-    const ans = answerCashFlowCopilotQuestion(trimmed, result, filters);
+    const ans = answerCashFlowCopilotQuestion(trimmed, result, filters, cierreFiscal);
     setHistory((prev) => [ans, ...prev]);
     setInput('');
   };

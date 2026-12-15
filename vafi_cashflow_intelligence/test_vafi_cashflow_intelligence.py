@@ -210,5 +210,92 @@ class TestYearEndSufficiency2026(unittest.TestCase):
             self.assertTrue(p.exists() and p.stat().st_size > 1000, f"Missing or empty: {fn}")
 
 
+class TestCierreFiscal3Fuentes2026(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        from .cierre_fiscal_2026_engine import CierreFiscal2026Engine, ResumenHoyParser
+        cls.data_dir = Path(__file__).resolve().parent.parent / "public/data/cashflow_intelligence"
+        cls.parser = ResumenHoyParser()
+        cls.engine = CierreFiscal2026Engine()
+        cls.res = cls.engine.run(
+            cls.data_dir / "Resumen Hoy.csv",
+            cls.data_dir / "Ingresos Flujo(1).csv",
+            cls.data_dir / "Gastos Flujo(1).csv",
+        )
+
+    def test_21_resumen_hoy_exact_controls_and_total_row_exclusion(self):
+        rows, tot, diag = self.parser.parse(self.data_dir / "Resumen Hoy.csv")
+        self.assertEqual(len(rows), 22)
+        self.assertTrue(diag["fila_total_excluida_de_agrupacion"])
+        self.assertEqual(diag["filas_vacias_excluidas"], 1)
+        self.assertEqual(len(diag["inconsistencias_identidad_fila"]), 0)
+        self.assertEqual(tot.total_recaudo, Decimal("565247568962.00"))
+        self.assertEqual(tot.valor_aforo, Decimal("584147075570.00"))
+        self.assertEqual(tot.valor_compromiso, Decimal("483753725877.00"))
+        self.assertEqual(tot.valor_pago, Decimal("428512702765.00"))
+        self.assertEqual(tot.compromisos_pendientes_pago, Decimal("55241023112.00"))
+        self.assertEqual(tot.caja_presupuestal_teorica, Decimal("136734866198.00"))
+
+    def test_22_three_file_forensic_reconciliation_bridges(self):
+        t = self.res["reconciliacion_3_fuentes"]["totales"]
+        self.assertAlmostEqual(t["diff_aprop_vs_aforo_det"], 480_000_000.0, places=2)
+        self.assertAlmostEqual(t["diff_aforo_det_vs_rh"], 376_243_233.95, delta=2.0)
+        self.assertAlmostEqual(t["unisalud_excluido_ingresos"], 4_554_705.0, places=2)
+        self.assertAlmostEqual(t["recursos_balance_aforo"], 27_956_627_235.76, places=2)
+        self.assertAlmostEqual(t["diff_gastos_mensual_vs_compromiso_rh"], 406_135_672.24, delta=2.0)
+        self.assertEqual(t["ingresos_dic_registros"], 43)
+        self.assertEqual(t["gastos_dic_registros"], 137)
+
+    def test_23_nine_reaforo_resources_and_three_initial_deficit_alerts(self):
+        base = self.res["escenarios"]["base"]
+        self.assertEqual(len(base["reaforos"]), 9)
+        self.assertAlmostEqual(base["kpis"]["exceso_recaudo_hoy"], 11_512_860_424.0, delta=2.0)
+        rea_codes = {r["recurso"] for r in base["reaforos"]}
+        self.assertEqual(rea_codes, {"10.0", "12", "14", "15", "16.1", "16.2", "18", "20", "32"})
+        alert_codes = {a["recurso"] for a in base["alertas_deficit"]}
+        self.assertTrue({"10.5", "16.0", "34"}.issubset(alert_codes))
+
+    def test_24_rezago_identities_and_payroll_legal_compatibility(self):
+        base = self.res["escenarios"]["base"]
+        k = base["kpis"]
+        # C >= O >= P
+        self.assertGreaterEqual(k["compromisos_cierre"] + 1.0, k["obligaciones_cierre_est"])
+        self.assertGreaterEqual(k["obligaciones_cierre_est"] + 1.0, k["pagos_cierre"])
+        # Rezago == CxP + Reservas == C - P
+        self.assertAlmostEqual(k["rezago_total_cierre"], k["cxp_estimadas_cierre"] + k["reservas_potenciales_cierre"], delta=2.0)
+        self.assertAlmostEqual(k["rezago_total_cierre"], k["compromisos_cierre"] - k["pagos_cierre"], delta=2.0)
+        # Disp post-rezago == Caja cierre - Rezago == Recaudo - Compromisos
+        self.assertAlmostEqual(k["disp_neta_post_rezago"], k["caja_proyectada_cierre"] - k["rezago_total_cierre"], delta=2.0)
+        self.assertAlmostEqual(k["disp_neta_post_rezago"], k["recaudo_cierre"] - k["compromisos_cierre"], delta=2.0)
+        # Payroll 76,000 M no double count & zero investment funding
+        nom = base["nomina_diciembre"]
+        self.assertEqual(nom["parametro_nomina_dic_total"], 76_000_000_000.0)
+        self.assertEqual(nom["ya_registrado_dic_csv"], 69_967_700.0)
+        self.assertEqual(nom["pendiente_dic_neto"], 75_930_032_300.0)
+        for f in base["fichas_22_recursos"]:
+            if f["recurso"] in {"12", "15", "16.0", "16.1", "16.2", "40"}:
+                self.assertEqual(f["nomina_dic_asignada"], 0.0)
+
+    def test_25_fifteen_automatic_validations_and_stress_tests(self):
+        self.assertEqual(len(self.res["validaciones_15"]), 15)
+        self.assertEqual(len(self.res["agentes_9"]), 9)
+        self.assertEqual(len(self.res["pruebas_estres"]), 8)
+        self.assertEqual(len(self.res["puntos_quiebre_por_fuente"]), 22)
+        self.assertFalse(self.res["metadata"]["bloqueo_publicacion"])
+        self.assertEqual(len([v for v in self.res["validaciones_15"] if v["estado"] == "FALLO"]), 0)
+
+    def test_26_cierre_fiscal_19_section_deliverables_exist(self):
+        root = Path(__file__).resolve().parent.parent
+        for rel in [
+            "reports/cashflow_intelligence/Informe_Cierre_Fiscal_2026_UPTC.pdf",
+            "reports/cashflow_intelligence/Informe_Cierre_Fiscal_2026_UPTC.docx",
+            "reports/cashflow_intelligence/Anexo_Cierre_Fiscal_2026_UPTC.xlsx",
+            "reports/cashflow_intelligence/vafi_cierre_fiscal_2026_completo.json",
+            "docs/cashflow_intelligence/06_CIERRE_FISCAL_2026_CONCILIACION_Y_REZAGO.md",
+        ]:
+            p = root / rel
+            self.assertTrue(p.exists() and p.stat().st_size > 1000, f"Missing or empty: {rel}")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

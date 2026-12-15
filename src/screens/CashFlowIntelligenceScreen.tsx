@@ -62,6 +62,26 @@ import {
 import { CentavitoCopilotAndReportsPanel } from '../components/cashflow_intelligence/CentavitoCopilotAndReportsPanel';
 import { InstitutionalReportPanel } from '../components/cashflow_intelligence/InstitutionalReportPanel';
 import {
+  CierreFiscalParamsTS,
+  DEFAULT_CIERRE_FISCAL_PARAMS,
+  exportCierreFiscalExcelWithFormulas,
+  exportCierreFiscalWord19Secciones,
+  getInitialResumenHoy,
+  parseUploadedResumenHoyCSV,
+  ResumenHoyRowTS,
+  runCierreFiscal2026Engine,
+} from '../lib/cierreFiscal2026Engine';
+import {
+  SeccionAResumenEjecutivo,
+  SeccionBFlujoMensual,
+  SeccionCAnalisisDiciembre,
+  SeccionDProyeccionRezago,
+  SeccionEReaforosCSU,
+  SeccionFLiquidezCobertura,
+  SeccionGEscenariosSensibilidad,
+  SeccionHAuditoriaInforme19,
+} from '../components/cashflow_intelligence/CierreFiscal2026Panels';
+import {
   ActualizacionCsvPanel,
   AforosRecaudosPanel,
   ApropiacionesGastosPanel,
@@ -77,6 +97,14 @@ import {
 } from '../components/cashflow_intelligence/YearEndSufficiencyPanels';
 
 export type ModuleTab =
+  | 'sec_a'
+  | 'sec_b'
+  | 'sec_c'
+  | 'sec_d'
+  | 'sec_e'
+  | 'sec_f'
+  | 'sec_g'
+  | 'sec_h'
   | 't1_resumen'
   | 't2_csv'
   | 't3_aforos'
@@ -96,34 +124,40 @@ export type ModuleTab =
   | 'm1_resumen'
   | 'm11_informe_institucional';
 
+const CIERRE_TABS: { id: ModuleTab; label: string; short: string; icon: any }[] = [
+  { id: 'sec_a', label: 'A. Resumen Ejecutivo (12 KPIs)', short: 'A. Resumen 12 KPIs', icon: Activity },
+  { id: 'sec_b', label: 'B. Flujo Mensual Ene–Dic y Backtest', short: 'B. Flujo Ene–Dic', icon: TrendingUp },
+  { id: 'sec_c', label: 'C. Diciembre y Nómina ($76.000 M)', short: 'C. Dic & Nómina', icon: Users },
+  { id: 'sec_d', label: 'D. Rezago (CxP/Reservas) y 22 Recursos', short: 'D. Rezago & 22 Rec.', icon: Layers },
+  { id: 'sec_e', label: 'E. Reaforos (9 Rec.) y Acuerdo CSU', short: 'E. Reaforos CSU', icon: Scale },
+  { id: 'sec_f', label: 'F. Liquidez, Alertas y Balance 2027', short: 'F. Liquidez & 2027', icon: ShieldCheck },
+  { id: 'sec_g', label: 'G. Escenarios, Simulador y Estrés', short: 'G. Escenarios & Estrés', icon: Sliders },
+  { id: 'sec_h', label: 'H. Auditoría (9 Agentes, 15 Valid.) e Informe 19', short: 'H. Auditoría & Inf. 19', icon: Database },
+];
+
 const TABS: { id: ModuleTab; label: string; short: string; icon: any }[] = [
-  { id: 't1_resumen', label: '1. Resumen financiero', short: '1. Resumen', icon: Activity },
-  { id: 't2_csv', label: '2. Actualización de CSV', short: '2. CSV', icon: Database },
-  { id: 't3_aforos', label: '3. Aforos y recaudos', short: '3. Aforos', icon: TrendingUp },
-  { id: 't4_apropiaciones', label: '4. Apropiaciones y gastos', short: '4. Apropiaciones', icon: Layers },
-  { id: 't5_reaforos', label: '5. Reaforos', short: '5. Reaforos', icon: Scale },
-  { id: 't6_modificaciones', label: '6. Movimientos presupuestales', short: '6. Mov. CSU', icon: ArrowRightLeft },
-  { id: 't7_nomina', label: '7. Nómina diciembre ($76.000 M)', short: '7. Nómina Dic', icon: Users },
-  { id: 't8_proyeccion', label: '8. Proyección de cierre', short: '8. Proyección', icon: Sliders },
-  { id: 't9_suficiencia', label: '9. Suficiencia financiera', short: '9. Suficiencia', icon: ShieldCheck },
-  { id: 't10_recursos', label: '10. Flujo de caja por recurso', short: '10. Por Recurso', icon: Coins },
-  { id: 't11_escenarios', label: '11. Escenarios', short: '11. Escenarios', icon: Wallet },
-  { id: 't12_tesoreria', label: '12. Conciliación de tesorería', short: '12. Tesorería', icon: Landmark },
-  { id: 't13_informe', label: '13. Informe institucional', short: '13. Informe', icon: BookOpen },
-  { id: 't14_derecho_peticion', label: '14. Respuesta al derecho de petición', short: '14. Der. Petición', icon: FileCheck2 },
+  ...CIERRE_TABS,
+  { id: 't13_informe', label: 'Informe Técnico Institucional', short: 'Informe Q4', icon: BookOpen },
+  { id: 't14_derecho_peticion', label: 'Respuesta Derecho de Petición', short: 'Der. Petición', icon: FileCheck2 },
+  { id: 't2_csv', label: 'Carga y Calidad CSV', short: 'Carga CSV', icon: ArrowRightLeft },
+  { id: 't12_tesoreria', label: 'Conciliación Tesorería', short: 'Tesorería', icon: Landmark },
   { id: 't15_centavito', label: 'CENTAVITO Copiloto', short: 'CENTAVITO', icon: Bot },
 ];
 
 function normalizeInitialTab(tab?: ModuleTab): ModuleTab {
-  if (!tab || tab === 'm1_resumen') return 't1_resumen';
+  if (!tab || tab === 'm1_resumen' || tab === 't1_resumen') return 'sec_a';
   if (tab === 'm11_informe_institucional') return 't13_informe';
   return tab;
 }
 
-export function CashFlowIntelligenceScreen({ initialTab = 't1_resumen' }: { initialTab?: ModuleTab } = {}) {
+export function CashFlowIntelligenceScreen({ initialTab = 'sec_a' }: { initialTab?: ModuleTab } = {}) {
   const initialData = useMemo(() => getInitialDataset(), []);
   const [records, setRecords] = useState<CompactCashFlowRecord[]>(initialData.records);
   const [budgetLines, setBudgetLines] = useState<CompactBudgetLine[]>(initialData.budgetLines || []);
+  const [resumenHoyRows, setResumenHoyRows] = useState<ResumenHoyRowTS[]>(() => getInitialResumenHoy());
+  const [resumenFileName, setResumenFileName] = useState<string>('Resumen Hoy.csv');
+  const [resumenUploadError, setResumenUploadError] = useState<string | null>(null);
+  const [cierreParams, setCierreParams] = useState<CierreFiscalParamsTS>(DEFAULT_CIERRE_FISCAL_PARAMS);
   const [diagnostics] = useState<any>(initialData.diagnostics);
   const [filters, setFilters] = useState<CashFlowFilters>({
     ...DEFAULT_FILTERS,
@@ -148,6 +182,28 @@ export function CashFlowIntelligenceScreen({ initialTab = 't1_resumen' }: { init
     () => runYearEndSufficiencyEngine(budgetLines, diagnostics, yearEndParams, modificaciones, yearEndFilters),
     [budgetLines, diagnostics, yearEndParams, modificaciones, yearEndFilters]
   );
+
+  const cierreFiscalResult = useMemo(
+    () => runCierreFiscal2026Engine(resumenHoyRows, budgetLines, cierreParams),
+    [resumenHoyRows, budgetLines, cierreParams]
+  );
+
+  const handleUploadResumenHoy = async (file: File) => {
+    try {
+      const text = await file.text();
+      const parsed = parseUploadedResumenHoyCSV(text);
+      if (parsed.error) {
+        setResumenUploadError(parsed.error);
+        return;
+      }
+      setResumenHoyRows(parsed.rows);
+      setResumenFileName(file.name);
+      setResumenUploadError(null);
+      setUploadStatus(`Resumen Hoy actualizado desde ${file.name}: ${parsed.rows.length} recursos conciliados.`);
+    } catch (e: any) {
+      setResumenUploadError(`Error leyendo ${file.name}: ${e?.message || 'Archivo ilegible'}`);
+    }
+  };
 
   const handleUploadCSV = async (file: File, tipo: 'I' | 'G') => {
     try {
@@ -183,27 +239,39 @@ export function CashFlowIntelligenceScreen({ initialTab = 't1_resumen' }: { init
             <span className="px-2.5 py-0.5 rounded-full bg-[#ffcc29]/15 text-[#ffcc29] border border-[#ffcc29]/30 font-bold uppercase">
               VAFI Cash Flow Intelligence System • Cierre 2026
             </span>
-            <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
-              Ingresos Flujo.csv &amp; Gastos Flujo.csv • Ene–Dic 2026 • Excl. UNISALUD
+            <span className="px-2.5 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30">
+              Resumen Hoy + Ingresos Flujo(1) + Gastos Flujo(1) • Excl. UNISALUD
             </span>
             <span className="px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">
-              {yearEndResult.resumen.certificacionBloqueada
-                ? 'Suficiencia Condicionada a Soportes'
-                : 'Suficiencia Validada'}
+              {cierreFiscalResult.bloqueoPublicacion
+                ? 'BLOQUEADO POR AUDITORÍA'
+                : '9 Agentes · 15 Validaciones · Provisional GOOBI'}
             </span>
           </div>
           <h1 className="text-2xl md:text-3xl font-extrabold text-white tracking-tight">
-            Flujo de Caja Institucional, Reaforos y Suficiencia Financiera 2026 — UPTC
+            Sistema Multiagente de Flujo de Caja, Rezago y Cierre Fiscal 2026 — UPTC
           </h1>
           <p className="text-xs text-zinc-400 max-w-4xl">
-            Recaudo Ene–Dic: <strong className="text-emerald-300">{fmtCOPM(yearEndResult.resumen.ingAcumAnual)}</strong> ({(yearEndResult.resumen.ejecIngAnualPct || 0).toFixed(1)}%) | Gastos Ene–Dic:{' '}
-            <strong className="text-sky-300">{fmtCOPM(yearEndResult.resumen.gasAcumAnual)}</strong> ({(yearEndResult.resumen.ejecGasAnualPct || 0).toFixed(1)}%) | Nómina Dic VAFI:{' '}
-            <strong className="text-[#ffcc29]">{fmtCOPM(yearEndResult.resumen.persDicTotalProy)}</strong> (Brecha 2.1.1:{' '}
-            <strong className="text-rose-300">{fmtCOPM(yearEndResult.resumen.persBrechaAprop)}</strong>) | Reaforos:{' '}
-            <strong className="text-emerald-300">{fmtCOPM(yearEndResult.resumen.totalExcesoEfectivoRecurso)}</strong>
+            Recaudo Hoy: <strong className="text-sky-300">{fmtCOPM(cierreFiscalResult.escenarios.base.kpis.recaudoAcumulado)}</strong> → Cierre:{' '}
+            <strong className="text-sky-200">{fmtCOPM(cierreFiscalResult.escenarios.base.kpis.recaudoCierre)}</strong> | Caja Teórica:{' '}
+            <strong className="text-[#ffcc29]">{fmtCOPM(cierreFiscalResult.escenarios.base.kpis.cajaHoyTeorica)}</strong> → 31-Dic:{' '}
+            <strong className="text-amber-300">{fmtCOPM(cierreFiscalResult.escenarios.base.kpis.cajaProyectadaCierre)}</strong> | Rezago:{' '}
+            <strong className="text-purple-300">{fmtCOPM(cierreFiscalResult.escenarios.base.kpis.rezagoTotalCierre)}</strong> | Post-Rezago:{' '}
+            <strong className="text-white">{fmtCOPM(cierreFiscalResult.escenarios.base.kpis.dispNetaPostRezago)}</strong>
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            onClick={() =>
+              setCierreParams((prev) => ({
+                ...prev,
+                unidadMonetaria: prev.unidadMonetaria === 'MILLONES' ? 'COP' : 'MILLONES',
+              }))
+            }
+            className="px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-yellow-300 text-xs font-mono font-bold cursor-pointer"
+          >
+            Unidad: {cierreParams.unidadMonetaria === 'MILLONES' ? '$ Millones' : 'Pesos COP'}
+          </button>
           <button
             onClick={() => setShowFilters((s) => !s)}
             className={`px-3 py-2 rounded-xl text-xs font-mono font-bold flex items-center gap-1.5 border cursor-pointer transition-all ${
@@ -215,16 +283,16 @@ export function CashFlowIntelligenceScreen({ initialTab = 't1_resumen' }: { init
             <Filter size={13} /> Filtros {activeFilterCount > 0 ? `(${activeFilterCount})` : ''}
           </button>
           <button
-            onClick={() => exportYearEndExcel(yearEndResult, yearEndParams, modificaciones)}
-            className="px-3 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 text-xs font-mono font-bold flex items-center gap-1.5 cursor-pointer"
-          >
-            <FileSpreadsheet size={13} /> Excel Cierre 2026
-          </button>
-          <button
-            onClick={() => exportYearEndCSV(yearEndResult, yearEndParams)}
+            onClick={() => exportCierreFiscalExcelWithFormulas(cierreFiscalResult)}
             className="px-3 py-2 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/30 text-sky-300 text-xs font-mono font-bold flex items-center gap-1.5 cursor-pointer"
           >
-            <Download size={13} /> CSV Flujo 2026
+            <FileSpreadsheet size={13} /> Excel Fórmulas
+          </button>
+          <button
+            onClick={() => exportCierreFiscalWord19Secciones(cierreFiscalResult)}
+            className="px-3 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 text-xs font-mono font-bold flex items-center gap-1.5 cursor-pointer"
+          >
+            <Download size={13} /> Word 19 Sec.
           </button>
         </div>
       </div>
@@ -399,6 +467,39 @@ export function CashFlowIntelligenceScreen({ initialTab = 't1_resumen' }: { init
           })}
         </div>
       </div>
+
+      {/* SECCIONES A–H DEL CIERRE FISCAL 2026 (3 FUENTES) */}
+      {activeTab === 'sec_a' && (
+        <SeccionAResumenEjecutivo res={cierreFiscalResult} params={cierreParams} onChangeParams={setCierreParams} />
+      )}
+      {activeTab === 'sec_b' && (
+        <SeccionBFlujoMensual res={cierreFiscalResult} params={cierreParams} onChangeParams={setCierreParams} />
+      )}
+      {activeTab === 'sec_c' && (
+        <SeccionCAnalisisDiciembre res={cierreFiscalResult} params={cierreParams} onChangeParams={setCierreParams} />
+      )}
+      {activeTab === 'sec_d' && (
+        <SeccionDProyeccionRezago res={cierreFiscalResult} params={cierreParams} onChangeParams={setCierreParams} />
+      )}
+      {activeTab === 'sec_e' && (
+        <SeccionEReaforosCSU res={cierreFiscalResult} params={cierreParams} onChangeParams={setCierreParams} />
+      )}
+      {activeTab === 'sec_f' && (
+        <SeccionFLiquidezCobertura res={cierreFiscalResult} params={cierreParams} onChangeParams={setCierreParams} />
+      )}
+      {activeTab === 'sec_g' && (
+        <SeccionGEscenariosSensibilidad res={cierreFiscalResult} params={cierreParams} onChangeParams={setCierreParams} />
+      )}
+      {activeTab === 'sec_h' && (
+        <SeccionHAuditoriaInforme19
+          res={cierreFiscalResult}
+          params={cierreParams}
+          onChangeParams={setCierreParams}
+          onUploadResumenHoy={handleUploadResumenHoy}
+          resumenUploadError={resumenUploadError}
+          resumenFileName={resumenFileName}
+        />
+      )}
 
       {/* TAB 1: RESUMEN FINANCIERO */}
       {activeTab === 't1_resumen' && (
@@ -575,7 +676,7 @@ export function CashFlowIntelligenceScreen({ initialTab = 't1_resumen' }: { init
 
       {/* TAB 15: CENTAVITO COPILOTO */}
       {activeTab === 't15_centavito' && (
-        <CentavitoCopilotAndReportsPanel result={result} filters={filters} />
+        <CentavitoCopilotAndReportsPanel result={result} filters={filters} cierreFiscal={cierreFiscalResult} />
       )}
 
       {/* DRILL-DOWN MODAL */}

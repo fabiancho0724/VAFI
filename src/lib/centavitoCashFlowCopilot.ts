@@ -11,6 +11,7 @@ import {
   fmtPct,
   MONTH_LABELS,
 } from './cashFlowIntelligenceEngine';
+import { CierreFiscal2026ResultTS } from './cierreFiscal2026Engine';
 
 export interface CopilotAnswer {
   id: string;
@@ -27,16 +28,16 @@ export interface CopilotAnswer {
 }
 
 export const BENCHMARK_COPILOT_QUESTIONS: string[] = [
-  '¿Cuál es la situación financiera de la Universidad?',
-  '¿Por qué hay una diferencia de $480 millones entre aforos y apropiaciones?',
+  '¿Cuál será el rezago presupuestal total (CxP y Reservas) al cierre de 2026?',
+  '¿Cuál es la disponibilidad financiera después de respaldar el rezago y qué recursos podrían pasar como recursos del balance 2027?',
+  '¿Por qué hay diferencias entre Resumen Hoy, Ingresos Flujo y Gastos Flujo ($480 M, $376 M, $27.926 M)?',
   '¿Existe cobertura suficiente para la nómina de diciembre de $76.000 millones?',
   '¿Qué recursos requieren reaforo y cuál es el alcance del Proyecto de Acuerdo CSU?',
+  '¿Qué recursos presentan déficit o alerta de liquidez (R10.5, R16.0, R34)?',
+  '¿Cuál es la situación financiera de la Universidad?',
   '¿Qué explica el incremento de los gastos de noviembre?',
-  '¿Qué recursos presentan un diferencial negativo?',
   '¿Cuánto efectivo se encuentra disponible para funcionamiento?',
   '¿Qué sucede si se retrasa un giro de la Nación?',
-  '¿Qué gastos explican la mayor parte de las variaciones?',
-  '¿Qué obligaciones pueden ser cubiertas por cada fuente?',
   '¿Cuál sería el saldo proyectado al cierre de la vigencia?',
   '¿Qué implicaciones tendría el escenario conservador sobre enero de 2027?',
 ];
@@ -59,16 +60,120 @@ function summarizeActiveFilters(f: CashFlowFilters): string {
 export function answerCashFlowCopilotQuestion(
   question: string,
   res: CashFlowIntelligenceResult,
-  filters: CashFlowFilters
+  filters: CashFlowFilters,
+  cierre?: CierreFiscal2026ResultTS
 ): CopilotAnswer {
   const q = question.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
   const periodo = `${res.activeMonths.map((m) => MONTH_LABELS[m] || m).join(' – ')} 2026 (n=${res.activeMonths.length} meses observados)`;
   const filtrosTxt = summarizeActiveFilters(filters);
-  const fuenteBase = 'Ingresos Flujo.csv (259 filas ex-UNISALUD; Ene–Dic 2026) y Gastos Flujo.csv (1.965 filas válidas; Ene–Dic 2026)';
+  const fuenteBase = 'Resumen Hoy.csv (22 recursos), Ingresos Flujo(1).csv (259 filas ex-UNISALUD) y Gastos Flujo(1).csv (1.965 filas)';
   const estadoVal = res.tesoreria.tieneEstadoBancos
     ? 'Validado con conciliación bancaria'
-    : 'Validado presupuestalmente / Pendiente de conciliación bancaria oficial por fuente';
-  const baseLimit = 'Los CSV cubren la serie anual completa Ene–Dic 2026 (diciembre parcial); falta extracto bancario oficial conciliado por recurso, separación compromisos vs pagos efectivos y acto administrativo definitivo del CSU.';
+    : 'Validado presupuestalmente / Provisional hasta conciliación bancaria y reporte GOOBI';
+  const baseLimit = 'Los tres CSV concilian el cierre presupuestal 2026 (diciembre parcial); la separación CxP vs Reservas es provisional hasta contar con reporte oficial de obligaciones GOOBI y extracto bancario conciliado por fuente.';
+
+  if (cierre) {
+    const b = cierre.escenarios.base;
+    const k = b.kpis;
+    if (q.includes('rezago') || q.includes('cuentas por pagar') || q.includes('cxp') || q.includes('reserva')) {
+      return {
+        id: `ans-${Date.now()}`,
+        pregunta: question,
+        respuesta:
+          `Al corte actual (Resumen Hoy.csv), los compromisos pendientes de pago y/o ejecución (C − P) ascienden a ${fmtCOPM(k.compromisosPendPagoHoy)} (columna titulada 'Cuentas por Pagar' en el CSV). ` +
+          `En el escenario Base al 31 de diciembre de 2026, el rezago presupuestal total proyectado (C_cierre − P_cierre) es ${fmtCOPM(k.rezagoTotalCierre)}, ` +
+          `desagregado provisionalmente mediante tasas de causación diferenciadas por grupo de gasto en: Cuentas por Pagar estimadas (O − P) por ${fmtCOPM(k.cxpEstimadasCierre)} ` +
+          `y Reservas Presupuestales potenciales (C − O) por ${fmtCOPM(k.reservasPotencialesCierre)}. ` +
+          `Tras respaldar el 100% del rezago con la caja proyectada (${fmtCOPM(k.cajaProyectadaCierre)}), la disponibilidad neta agregada post-rezago es ${fmtCOPM(k.dispNetaPostRezago)} (cobertura del rezago: ${k.coberturaRezagoPct}%).`,
+        cifrasUtilizadas: [
+          { label: 'Compromisos pend. pago hoy (C−P)', valor: fmtCOPM(k.compromisosPendPagoHoy) },
+          { label: 'Rezago total proyectado 31-dic', valor: fmtCOPM(k.rezagoTotalCierre) },
+          { label: 'CxP estimadas (O−P, provisional)', valor: fmtCOPM(k.cxpEstimadasCierre) },
+          { label: 'Reservas potenciales (C−O, provisional)', valor: fmtCOPM(k.reservasPotencialesCierre) },
+          { label: 'Disponibilidad neta post-rezago', valor: fmtCOPM(k.dispNetaPostRezago) },
+        ],
+        periodoAnalizado: 'Cierre proyectado al 31 de diciembre de 2026',
+        filtrosAplicados: filtrosTxt,
+        metodoCalculo: 'Rezago = C_cierre − P_cierre = CxP + Reservas; tasas de causación ponderadas por grupo (2.1.1..2.3).',
+        fuenteInformacion: fuenteBase,
+        estadoValidacion: 'PROVISIONAL — Pendiente reporte oficial de obligaciones causadas GOOBI',
+        limitaciones: baseLimit,
+        timestamp: new Date().toLocaleTimeString('es-CO'),
+      };
+    }
+
+    if (q.includes('balance 2027') || q.includes('post-rezago') || q.includes('despues de respaldar')) {
+      return {
+        id: `ans-${Date.now()}`,
+        pregunta: question,
+        respuesta:
+          `La disponibilidad neta institucional después de respaldar el rezago proyectado (${fmtCOPM(k.rezagoTotalCierre)}) asciende a ${fmtCOPM(k.dispNetaPostRezago)} en escenario Base ` +
+          `(${fmtCOPM(cierre.escenarios.conservador.kpis.dispNetaPostRezago)} en Conservador y ${fmtCOPM(cierre.escenarios.favorable.kpis.dispNetaPostRezago)} en Favorable). ` +
+          `Sin compensar déficits entre fuentes incompatibles, los recursos con saldo positivo post-rezago suman potencialmente ${fmtCOPM(b.recursosBalance2027.totalPotencialPositivo)} susceptibles de evaluación como Recursos del Balance 2027 ` +
+          `(Funcionamiento ${fmtCOPM(b.recursosBalance2027.porCategoria['Funcionamiento'] || 0)}, Destinación específica ${fmtCOPM(b.recursosBalance2027.porCategoria['Destinación específica'] || 0)}, Inversión ${fmtCOPM(b.recursosBalance2027.porCategoria['Inversión'] || 0)}, Convenios ${fmtCOPM(b.recursosBalance2027.porCategoria['Convenios'] || 0)}). ` +
+          `No se utilizan recursos de la vigencia 2027 para cubrir obligaciones de 2026.`,
+        cifrasUtilizadas: [
+          { label: 'Caja proyectada 31-dic (teórica)', valor: fmtCOPM(k.cajaProyectadaCierre) },
+          { label: 'Rezago total proyectado', valor: fmtCOPM(k.rezagoTotalCierre) },
+          { label: 'Disponibilidad neta post-rezago', valor: fmtCOPM(k.dispNetaPostRezago) },
+          { label: 'Potencial Recursos Balance 2027 (fuentes +)', valor: fmtCOPM(b.recursosBalance2027.totalPotencialPositivo) },
+        ],
+        periodoAnalizado: 'Cierre 2026 → Apertura provisional 2027',
+        filtrosAplicados: filtrosTxt,
+        metodoCalculo: 'Recursos Balance 2027 = max(0, Caja_cierre − CxP − Reservas) por recurso, sin compensación cruzada.',
+        fuenteInformacion: fuenteBase,
+        estadoValidacion: 'PROVISIONAL — Sujeto a cierre fiscal definitivo y certificación bancaria',
+        limitaciones: baseLimit,
+        timestamp: new Date().toLocaleTimeString('es-CO'),
+      };
+    }
+
+    if (q.includes('resumen hoy') || q.includes('376') || q.includes('27.9') || q.includes('conciliacion')) {
+      const rec = cierre.reconciliacion;
+      return {
+        id: `ans-${Date.now()}`,
+        pregunta: question,
+        respuesta:
+          `La conciliación exacta de los tres archivos CSV explica las cuatro diferencias sin maquillar cifras: ` +
+          `(1) $480,0 M entre Apropiación de Gastos y Aforo Detallado = 100% PRESUPUESTO - SGR (R15); ` +
+          `(2) ${fmtCOPM(rec.diffAforoDetVsRh)} entre Aforo Detallado y Aforo Resumen Hoy = R31 Posgrados (+$25,73 M) y R33 Convenios con derechos (+$350,52 M); ` +
+          `(3) ${fmtCOPM(rec.diffRecaudoRhVsMensual)} entre Total recaudo Resumen Hoy y suma mensual Ingresos = Recursos del Balance 1.2.10.* (${fmtCOPM(rec.recursosBalanceAforo)}) + reclasificación cruzada R32 ↔ R33 (~$8.760 M); ` +
+          `(4) ${fmtCOPM(rec.diffGastosVsCompromiso)} (0,08%) entre suma mensual Gastos y Compromisos Resumen Hoy, probando que Gastos Flujo(1).csv registra compromisos y NO pagos efectivos.`,
+        cifrasUtilizadas: [
+          { label: 'Dif. Apropiación vs Aforo (SGR)', valor: fmtCOPM(rec.diffApropVsAforoDet) },
+          { label: 'Dif. Aforo Det. vs Resumen Hoy', valor: fmtCOPM(rec.diffAforoDetVsRh) },
+          { label: 'Dif. Recaudo RH vs Mensual (Balance+R32/33)', valor: fmtCOPM(rec.diffRecaudoRhVsMensual) },
+          { label: 'Dif. Gastos Mensual vs Compromisos RH', valor: fmtCOPM(rec.diffGastosVsCompromiso) },
+        ],
+        periodoAnalizado: 'Vigencia fiscal 2026 (Ene–Dic)',
+        filtrosAplicados: filtrosTxt,
+        metodoCalculo: 'Cruce exacto por código de recurso entre Resumen Hoy.csv, Ingresos Flujo(1).csv y Gastos Flujo(1).csv.',
+        fuenteInformacion: fuenteBase,
+        estadoValidacion: 'Conciliado con hallazgos documentados (VAL-07)',
+        limitaciones: baseLimit,
+        timestamp: new Date().toLocaleTimeString('es-CO'),
+      };
+    }
+
+    if (q.includes('10.5') || q.includes('16.0') || q.includes('r34') || q.includes('deficit') || q.includes('alerta')) {
+      return {
+        id: `ans-${Date.now()}`,
+        pregunta: question,
+        respuesta:
+          `Al corte de Resumen Hoy.csv se identifican 3 fuentes con Disponible Hoy negativo: R10.5 Gratuidad (-$155,1 M; Caja -$86,3 M), R16.0 Aportes Inversión (-$1.196,3 M; Caja +$5.907,6 M) y R34 Convenios sin derechos (-$1.999,3 M; Caja -$437,3 M). ` +
+          `Al cierre proyectado Base (sin compensación cruzada entre fuentes), ${b.alertasDeficit.length} fuentes presentan alerta de disponibilidad post-rezago (${b.alertasDeficit.map((a) => `R${a.recurso}: ${fmtCOPM(a.dispPostRezago)}`).join('; ')}), ` +
+          `con brecha aislada total de ${fmtCOPM(k.brechaFuentesDeficitarias)}. Cada fuente debe cubrirse mediante gestión de su propio giro/recaudo (MEN Gratuidad, convenios bajo Acuerdo 060/2017) y nunca con subsidio cruzado ilegal.`,
+        cifrasUtilizadas: b.alertasDeficit.slice(0, 5).map((a) => ({ label: `R${a.recurso} — ${a.nombre}`, valor: fmtCOPM(a.dispPostRezago) })),
+        periodoAnalizado: 'Corte actual y cierre 2026',
+        filtrosAplicados: filtrosTxt,
+        metodoCalculo: 'Evaluación aislada por recurso: Disp. Post-Rezago = Recaudo_cierre − Compromisos_cierre.',
+        fuenteInformacion: fuenteBase,
+        estadoValidacion: 'Alerta activa sin compensación cruzada (VAL-15)',
+        limitaciones: baseLimit,
+        timestamp: new Date().toLocaleTimeString('es-CO'),
+      };
+    }
+  }
 
   const sOct = res.serieMensual.find((s) => s.mes === 'oct');
   const sNov = res.serieMensual.find((s) => s.mes === 'nov');
