@@ -61,6 +61,7 @@ import {
 } from '../components/cashflow_intelligence/RisksTreasuryQualityPanels';
 import { CentavitoCopilotAndReportsPanel } from '../components/cashflow_intelligence/CentavitoCopilotAndReportsPanel';
 import { InstitutionalReportPanel } from '../components/cashflow_intelligence/InstitutionalReportPanel';
+import { DerechoPeticionComplementoPanel } from '../components/cashflow_intelligence/DerechoPeticionComplementoPanel';
 import {
   CierreFiscalParamsTS,
   DEFAULT_CIERRE_FISCAL_PARAMS,
@@ -169,6 +170,7 @@ export function CashFlowIntelligenceScreen({ initialTab = 'sec_a' }: { initialTa
   const [yearEndFilters, setYearEndFilters] = useState<YearEndGlobalFilters>(DEFAULT_YEAR_END_FILTERS);
   const [modificaciones, setModificaciones] = useState<ModificacionPresupuestalRow[]>(DEFAULT_MODIFICACIONES_CSU);
   const [activeTab, setActiveTab] = useState<ModuleTab>(normalizeInitialTab(initialTab));
+  const [informeSubMode, setInformeSubMode] = useState<'complemento_dp' | 'informe_completo'>('complemento_dp');
   const [showFilters, setShowFilters] = useState(false);
   const [uploadStatus, setUploadStatus] = useState<string | null>(null);
   const [drillDown, setDrillDown] = useState<{ title: string; subtitle?: string; rows: CompactCashFlowRecord[] } | null>(null);
@@ -658,20 +660,65 @@ export function CashFlowIntelligenceScreen({ initialTab = 'sec_a' }: { initialTa
         </div>
       )}
 
-      {/* TAB 13: INFORME INSTITUCIONAL */}
+      {/* TAB 13: INFORME INSTITUCIONAL (CON RESPUESTA A PUNTOS PENDIENTES DEL DERECHO DE PETICIÓN) */}
       {activeTab === 't13_informe' && (
-        <InstitutionalReportPanel
-          allRecords={records}
-          baseEngineResult={result}
-          decParams={decParams}
-          treasuryInput={treasuryInput}
-          onOpenDrillDown={openDrillDown}
-        />
+        <div className="space-y-4">
+          <div className="glass-card p-3 border border-white/10 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap gap-2">
+              <button
+                onClick={() => setInformeSubMode('complemento_dp')}
+                className={`px-3.5 py-2 rounded-xl text-xs font-bold border cursor-pointer transition-all ${
+                  informeSubMode === 'complemento_dp'
+                    ? 'bg-[#ffcc29] text-black border-[#ffcc29]'
+                    : 'bg-white/5 text-slate-300 border-white/10 hover:bg-white/10'
+                }`}
+              >
+                1. Respuesta Puntos Pendientes — Derecho de Petición (Oficio 2 dic · 16 Numerales)
+              </button>
+              <button
+                onClick={() => setInformeSubMode('informe_completo')}
+                className={`px-3.5 py-2 rounded-xl text-xs font-bold border cursor-pointer transition-all ${
+                  informeSubMode === 'informe_completo'
+                    ? 'bg-[#ffcc29] text-black border-[#ffcc29]'
+                    : 'bg-white/5 text-slate-300 border-white/10 hover:bg-white/10'
+                }`}
+              >
+                2. Informe Técnico de Flujo de Caja Q4 (15 Secciones)
+              </button>
+            </div>
+            <span className="text-[11px] text-amber-300 font-mono">
+              Vinculado en vivo a Resumen Hoy + Ingresos/Gastos Flujo(1)
+            </span>
+          </div>
+
+          {informeSubMode === 'complemento_dp' ? (
+            <DerechoPeticionComplementoPanel
+              cierre={cierreFiscalResult}
+              budgetLines={budgetLines}
+              unit={cierreParams.unidadMonetaria}
+            />
+          ) : (
+            <InstitutionalReportPanel
+              allRecords={records}
+              baseEngineResult={result}
+              decParams={decParams}
+              treasuryInput={treasuryInput}
+              onOpenDrillDown={openDrillDown}
+            />
+          )}
+        </div>
       )}
 
       {/* TAB 14: RESPUESTA AL DERECHO DE PETICIÓN */}
       {activeTab === 't14_derecho_peticion' && (
-        <DerechoPeticionActualizadoPanel res={yearEndResult} params={yearEndParams} />
+        <div className="space-y-6">
+          <DerechoPeticionComplementoPanel
+            cierre={cierreFiscalResult}
+            budgetLines={budgetLines}
+            unit={cierreParams.unidadMonetaria}
+          />
+          <DerechoPeticionActualizadoPanel res={yearEndResult} params={yearEndParams} />
+        </div>
       )}
 
       {/* TAB 15: CENTAVITO COPILOTO */}
