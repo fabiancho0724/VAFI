@@ -57,23 +57,23 @@ export function InsightsScreen({ onNavigate }: { onNavigate: (s: string) => void
     return [
       {
         name: 'Cierre Conservador 2026',
-        recaudo: Math.round((esc.conservador.kpis.recaudoCierre / 1e6) * 10) / 10,
-        pagos: Math.round((esc.conservador.kpis.pagosCierre / 1e6) * 10) / 10,
+        recaudo: Math.round(((esc.conservador?.kpis?.recaudoCierre || 0) / 1e6) * 10) / 10,
+        pagos: Math.round(((esc.conservador?.kpis?.pagosCierre || 0) / 1e6) * 10) / 10,
       },
       {
         name: 'Cierre Base 2026',
-        recaudo: Math.round((esc.base.kpis.recaudoCierre / 1e6) * 10) / 10,
-        pagos: Math.round((esc.base.kpis.pagosCierre / 1e6) * 10) / 10,
+        recaudo: Math.round(((esc.base?.kpis?.recaudoCierre || 0) / 1e6) * 10) / 10,
+        pagos: Math.round(((esc.base?.kpis?.pagosCierre || 0) / 1e6) * 10) / 10,
       },
       {
-        name: 'Cierre Optimista 2026',
-        recaudo: Math.round((esc.optimista.kpis.recaudoCierre / 1e6) * 10) / 10,
-        pagos: Math.round((esc.optimista.kpis.pagosCierre / 1e6) * 10) / 10,
+        name: 'Cierre Favorable 2026',
+        recaudo: Math.round(((esc.favorable?.kpis?.recaudoCierre || 0) / 1e6) * 10) / 10,
+        pagos: Math.round(((esc.favorable?.kpis?.pagosCierre || 0) / 1e6) * 10) / 10,
       },
       {
         name: 'Proyecto 2027 (sin UNISALUD)',
-        recaudo: Math.round((truth.dimensiones.presupuestoProyecto2027SinUnisalud / 1e6) * 10) / 10,
-        pagos: Math.round((truth.dimensiones.presupuestoProyecto2027SinUnisalud / 1e6) * 10) / 10,
+        recaudo: Math.round(((truth.dimensiones.presupuestoProyecto2027SinUnisalud || 0) / 1e6) * 10) / 10,
+        pagos: Math.round(((truth.dimensiones.presupuestoProyecto2027SinUnisalud || 0) / 1e6) * 10) / 10,
       },
     ];
   }, [truth]);
@@ -241,7 +241,7 @@ export function InsightsScreen({ onNavigate }: { onNavigate: (s: string) => void
       ) : (
         <ChartContainer
           title="Comparativo de Escenarios de Cierre 2026 vs. Proyecto Presupuesto 2027"
-          subtitle="Comparación entre escenarios determinísticos de cierre 2026 (Conservador, Base, Optimista) y Proyecto 2027 ($523.290 M sin UNISALUD)."
+          subtitle="Comparación entre escenarios determinísticos de cierre 2026 (Conservador, Base, Favorable) y Proyecto 2027 ($523.290 M sin UNISALUD)."
           sourceLabel="vafiFinancialTruthEngine"
           cutoffLabel="Diciembre 2026"
           exportFileName="vafi_insights_escenarios_2026_2027"
