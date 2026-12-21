@@ -3,8 +3,8 @@ import { doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { auth, db } from './firebase';
 
 const provider = new GoogleAuthProvider();
-// Request Workspace scopes
-provider.addScope('https://www.googleapis.com/auth/drive'); 
+// Principio de mínimo privilegio: solo lectura de archivos autorizados (auditoría seguridad P1)
+provider.addScope('https://www.googleapis.com/auth/drive.readonly');
 
 // Flag to indicate if we are in the middle of a sign-in flow.
 let isSigningIn = false;
@@ -28,18 +28,18 @@ interface FirestoreErrorInfo {
 }
 
 function handleFirestoreError(error: unknown, operationType: OperationType, path: string | null) {
-  const errInfo: FirestoreErrorInfo = {
-    error: error instanceof Error ? error.message : String(error),
+  // Sin registro de PII (email/uid) en consola ni en mensajes de error expuestos al cliente
+  const safeErr: FirestoreErrorInfo = {
+    error: error instanceof Error ? error.message : 'Error de acceso a datos',
     authInfo: {
-      userId: auth.currentUser?.uid,
-      email: auth.currentUser?.email,
-      emailVerified: auth.currentUser?.emailVerified,
+      signedIn: Boolean(auth.currentUser),
+      emailVerified: Boolean(auth.currentUser?.emailVerified),
     },
     operationType,
-    path
-  }
-  console.error('Firestore Error: ', JSON.stringify(errInfo));
-  throw new Error(JSON.stringify(errInfo));
+    path,
+  };
+  console.error('Firestore Operation Error:', safeErr.operationType, safeErr.path);
+  throw new Error(`Error de operación Firestore (${operationType})`);
 }
 
 // Initialize auth state listener. Call this on app load.

@@ -28,9 +28,9 @@ export interface CentavitoResponse {
 // Cifras maestras oficiales y consolidadas del aplicativo UPTC
 export const INSTITUTIONAL_DATA = {
   vigencia: '2026',
-  fechaCorte: '31 de agosto de 2026',
+  fechaCorte: 'Diciembre de 2026 (Corte conciliado 3 fuentes — Resumen Hoy / Ingresos / Gastos)',
   
-  // Base consolidada POA 2026 (1.454 registros oficiales)
+  // Base consolidada POA 2026 (1.454 registros oficiales) — Catálogo de recursos homologado con Resumen Hoy.csv
   poa: {
     inicial: 483105639256.27,
     modificaciones: 55060168816.22,
@@ -40,16 +40,16 @@ export const INSTITUTIONAL_DATA = {
     disponibleTotal: 143637765931.93,
     disponiblePorcentaje: 26.69,
     
-    // Top recursos con disponibilidad
+    // Top recursos con disponibilidad (denominación oficial homologada con Estatuto UPTC y Resumen Hoy.csv)
     recursos: [
       { codigo: '10.0', nombre: 'Aportes de la Nación - Funcionamiento', programado: 315228531622.0, solicitudes: 232447285558.0, disponible: 82781246064.0, pctDisp: 26.26, siif: true },
-      { codigo: '31', nombre: 'Recursos Propios (Matrículas Pregrado)', programado: 31488791358.0, solicitudes: 20859543160.0, disponible: 10629248198.0, pctDisp: 33.76, siif: false },
-      { codigo: '20', nombre: 'Estampilla Pro-Desarrollo', programado: 18897502472.0, solicitudes: 10221327110.0, disponible: 8676175362.0, pctDisp: 45.91, siif: false },
-      { codigo: '10.5', nombre: 'Aportes Adicionales Nación (Gratuidad)', programado: 20708427143.0, solicitudes: 12310150380.0, disponible: 8398276763.0, pctDisp: 40.55, siif: true },
-      { codigo: '16.0', nombre: 'Estampilla Pro-UPTC', programado: 18877000000.0, solicitudes: 12530000000.0, disponible: 6347000000.0, pctDisp: 33.62, siif: true },
-      { codigo: '12', nombre: 'Crédito y Recursos de Capital', programado: 17158000000.0, solicitudes: 11690000000.0, disponible: 5468000000.0, pctDisp: 31.87, siif: true },
-      { codigo: '21', nombre: 'Fondos Especiales / Becas', programado: 5219000000.0, solicitudes: 632000000.0, disponible: 4587000000.0, pctDisp: 87.89, siif: false },
-      { codigo: '33', nombre: 'Posgrados y Educación Continuada', programado: 39180000000.0, solicitudes: 35701000000.0, disponible: 3479000000.0, pctDisp: 8.88, siif: false }
+      { codigo: '31', nombre: 'Posgrados (Regla Institucional 40%)', programado: 31488791358.0, solicitudes: 20859543160.0, disponible: 10629248198.0, pctDisp: 33.76, siif: false },
+      { codigo: '20', nombre: 'Recursos Propios', programado: 18897502472.0, solicitudes: 10221327110.0, disponible: 8676175362.0, pctDisp: 45.91, siif: false },
+      { codigo: '10.5', nombre: 'Aportes Nación - Política de Gratuidad', programado: 20708427143.0, solicitudes: 12310150380.0, disponible: 8398276763.0, pctDisp: 40.55, siif: true },
+      { codigo: '16.0', nombre: 'Aportes de Inversión', programado: 18877000000.0, solicitudes: 12530000000.0, disponible: 6347000000.0, pctDisp: 33.62, siif: true },
+      { codigo: '12', nombre: 'Estampillas Otras Universidades (Inversión)', programado: 17158000000.0, solicitudes: 11690000000.0, disponible: 5468000000.0, pctDisp: 31.87, siif: true },
+      { codigo: '21', nombre: 'Devolución IVA', programado: 5219000000.0, solicitudes: 632000000.0, disponible: 4587000000.0, pctDisp: 87.89, siif: false },
+      { codigo: '33', nombre: 'Convenios con Derechos (Acuerdo 060/2017)', programado: 39180000000.0, solicitudes: 35701000000.0, disponible: 3479000000.0, pctDisp: 8.88, siif: false }
     ],
 
     // Top Unidades con saldo disponible

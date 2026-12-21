@@ -280,3 +280,31 @@
     break-after: avoid !important;
   }
 }
+
+/* VAFI GOD MODE — Soporte institucional de modo claro accesible (Sección 12) */
+html[data-theme="light"] {
+  --color-background: #f8fafc;
+  --color-surface: #ffffff;
+  --color-surface-container-low: #f1f5f9;
+  --color-surface-container: #e2e8f0;
+  --color-surface-container-high: #cbd5e1;
+  --color-on-surface: #0f172a;
+  --color-on-surface-variant: #475569;
+  color-scheme: light;
+}
+
+html[data-theme="light"] .glass-card,
+html[data-theme="light"] .glass-panel {
+  background-color: rgba(255, 255, 255, 0.94);
+  border-color: rgba(15, 23, 42, 0.12);
+  color: #0f172a;
+}
+
+html[data-theme="light"] .text-white {
+  color: #0f172a;
+}
+
+html[data-theme="light"] .text-slate-200,
+html[data-theme="light"] .text-slate-300 {
+  color: #334155;
+}
