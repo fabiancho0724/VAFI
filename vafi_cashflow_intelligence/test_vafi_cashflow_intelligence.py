@@ -516,6 +516,8 @@ class TestVafi3VisualFunctionalAudit(unittest.TestCase):
 
         self.assertIn("getVafiFinancialTruth", ins)
         self.assertNotIn("Cierre 2024", ins)
+        self.assertNotIn("esc.optimista", ins)
+        self.assertIn("esc.favorable", ins)
 
         self.assertNotIn("Hoy 08:00 AM", settings)
         self.assertIn("handleRunSourceDiagnostic", settings)
