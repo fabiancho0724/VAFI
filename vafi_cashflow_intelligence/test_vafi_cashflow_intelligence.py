@@ -531,5 +531,149 @@ class TestVafi3VisualFunctionalAudit(unittest.TestCase):
         self.assertIn('role="dialog"', drawer)
 
 
+class TestCentavito4JarvisEdition(unittest.TestCase):
+    """Pruebas automatizadas de CENTAVITO AI 4.0 — JARVIS Financial Intelligence Edition."""
+
+    def setUp(self):
+        self.root = Path(__file__).resolve().parent.parent
+
+    def test_41_financial_speech_normalizer_colombian_rules(self):
+        norm = (self.root / "src/lib/centavitoSpeechNormalizer.ts").read_text(encoding="utf-8")
+        for marker in [
+            "integerToSpanishWords",
+            "decimalDigitsToSpanish",
+            "normalizeFinancialSpeech",
+            "summarizeForVoice",
+            "splitIntoSpeechChunks",
+            "millones de pesos",
+            "por ciento",
+            "recurso ",
+            "rubro ",
+            "u pe te ce",
+        ]:
+            self.assertIn(marker, norm, f"Falta regla de pronunciación financiera: {marker}")
+
+    def test_42_voice_service_neural_proxy_female_fallback_and_bargein(self):
+        voice = (self.root / "src/lib/centavitoVoiceService.ts").read_text(encoding="utf-8")
+        for marker in [
+            "/api/tts",
+            "scoreSpanishFemaleVoice",
+            "salome",
+            "createAnalyser",
+            "onAmplitude",
+            "stopCentavitoSpeaking",
+            "repeatLastCentavitoSpeech",
+            "testCentavitoFinancialVoice",
+            "continuousMode: false",
+            "echoCancellation: true",
+        ]:
+            self.assertIn(marker, voice, f"Falta capacidad de voz 4.0: {marker}")
+
+    def test_43_original_avatar_9_states_lip_sync_and_reduced_motion(self):
+        av = (self.root / "src/components/centavito/CentavitoAvatar.tsx").read_text(encoding="utf-8")
+        for st in ["idle", "listening", "understanding", "analyzing", "speaking", "positive", "alert", "error", "sleep"]:
+            self.assertIn(f"'{st}'", av, f"Falta estado real en CentavitoAvatar: {st}")
+        self.assertIn("prefers-reduced-motion: reduce", av)
+        self.assertIn("CentavitoStatic2DSvg", av)
+        self.assertIn("audioAmplitude", av)
+
+    def test_44_cognitive_38_tools_stats_montecarlo_rag10_and_memory(self):
+        cog = (self.root / "src/lib/centavito2CognitiveEngine.ts").read_text(encoding="utf-8")
+        stats = (self.root / "src/lib/centavitoStatsEngine.ts").read_text(encoding="utf-8")
+
+        for tool in [
+            "consultarUnidadEjecutora",
+            "calcularPorcentajeRecaudo",
+            "calcularEjecucionPresupuestal",
+            "analizarLiquidez",
+            "analizarEquilibrioPresupuestal",
+            "detectarAnomalias",
+            "identificarNecesidadReaforo",
+            "conciliarPresupuestoTesoreria",
+            "proyectarNomina",
+            "analizarConcentracionIngresos",
+            "simularSensibilidadR31",
+            "generarConceptoFinanciero",
+            "calcularEstadisticaDescriptiva",
+            "ejecutarMonteCarlo",
+        ]:
+            self.assertIn(f"{tool}:", cog, f"Falta herramienta Centavito 4.0: {tool}")
+
+        for rag_id in [f"RAG-{i:02d}" for i in range(1, 11)]:
+            self.assertIn(rag_id, cog, f"Falta documento RAG versionado: {rag_id}")
+
+        self.assertIn("scrubSensitiveText", cog)
+        self.assertIn("deleteCentavitoMemoryItem", cog)
+        self.assertIn("BORRADOR TÉCNICO", cog)
+
+        for fn in [
+            "computeDescriptiveStats",
+            "computePearsonAndOls",
+            "backtestTimeSeriesModels",
+            "noFutureLeakage: true",
+            "runDeterministicMonteCarlo",
+            "detectZScoreAnomalies",
+            "computeIncomeConcentrationHHI",
+            "simulateR31PosgradosSensitivity",
+        ]:
+            self.assertIn(fn, stats, f"Falta función estadística/econométrica: {fn}")
+
+    def test_45_server_hardening_tts_proxy_origin_and_zero_shell_exec(self):
+        srv = (self.root / "server.ts").read_text(encoding="utf-8")
+        self.assertIn("validateOrigin", srv)
+        self.assertIn('"/api/ai/status"', srv)
+        self.assertIn('"/api/tts"', srv)
+        self.assertIn("es-CO-SalomeNeural", srv)
+        self.assertNotIn("clientApiKey", srv)
+        for forbidden in ["child_process", "execSync", "spawn(", "osascript", "--dangerously-skip-permissions"]:
+            self.assertNotIn(forbidden, srv, f"Patrón peligroso prohibido en server.ts: {forbidden}")
+
+    def test_46_three_modes_integrated_and_zero_browser_api_keys(self):
+        layout = (self.root / "src/components/Layout.tsx").read_text(encoding="utf-8")
+        drawer = (self.root / "src/components/centavito/CentavitoGlobalDrawer.tsx").read_text(encoding="utf-8")
+        screen = (self.root / "src/screens/AssistantScreen.tsx").read_text(encoding="utf-8")
+
+        self.assertIn("CentavitoAvatar", layout)
+        self.assertIn('size="compact"', layout)
+        self.assertIn("CentavitoAvatar", drawer)
+        self.assertIn('size="copilot"', drawer)
+        self.assertIn("CentavitoAvatar", screen)
+        self.assertIn('size="immersive"', screen)
+        self.assertNotIn("CENTAVITO_GEMINI_API_KEY", screen)
+
+    def test_47_admin_panel_voice_test_avatar_and_38_tool_catalog(self):
+        panel = (self.root / "src/components/centavito/CentavitoAdminObservabilityPanel.tsx").read_text(encoding="utf-8")
+        for marker in [
+            "testCentavitoFinancialVoice",
+            "Probar Voz Financiera",
+            "CentavitoAvatar",
+            "avatarAnimationLevel",
+            "personalityTone",
+            "CENTAVITO_TOOL_CATALOG",
+            "/api/ai/status",
+        ]:
+            self.assertIn(marker, panel, f"Falta control en Panel Admin IA: {marker}")
+
+    def test_48_centavito4_twelve_mandatory_docs_exist(self):
+        docs = [
+            "CENTAVITO_ARCHITECTURE.md",
+            "JARVIS_INTEGRATION_AUDIT.md",
+            "LICENSE_REVIEW.md",
+            "VOICE_ENGINE.md",
+            "AVATAR_ENGINE.md",
+            "FINANCIAL_TOOLS.md",
+            "MEMORY_ARCHITECTURE.md",
+            "RAG_DOCUMENTATION.md",
+            "SECURITY_AUDIT.md",
+            "AI_EVALUATION_REPORT.md",
+            "PERFORMANCE_REPORT.md",
+            "CHANGELOG.md",
+        ]
+        for name in docs:
+            p = self.root / name
+            self.assertTrue(p.exists(), f"Falta entregable documental obligatorio: {name}")
+            self.assertGreater(p.stat().st_size, 600, f"Entregable documental vacío o incompleto: {name}")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

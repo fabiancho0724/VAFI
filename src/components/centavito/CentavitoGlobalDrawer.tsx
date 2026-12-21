@@ -1,7 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  AlertTriangle,
-  Bot,
   Check,
   ChevronDown,
   ChevronUp,
@@ -14,6 +12,8 @@ import {
   MicOff,
   Minimize2,
   Paperclip,
+  Pin,
+  Repeat,
   RotateCcw,
   Send,
   ShieldCheck,
@@ -38,18 +38,23 @@ import {
 import {
   analyzeUploadedFileSafely,
   CentavitoAppContext,
+  CentavitoMemoryItem,
   CentavitoProtocol9Response,
   CentavitoRichWidget,
   clearCentavitoMemory,
+  deleteCentavitoMemoryItem,
   executeCentavitoNavAction,
   loadCentavitoConfig,
   loadCentavitoMemory,
   runCentavito2Query,
+  updateCentavitoMemoryNote,
 } from '../../lib/centavito2CognitiveEngine';
 import {
-  DEFAULT_VOICE_SETTINGS,
   detectVoiceCapabilities,
   listSpanishVoices,
+  loadVoiceSettings,
+  repeatLastCentavitoSpeech,
+  saveVoiceSettings,
   speakCentavitoText,
   startCentavitoListening,
   stopCentavitoSpeaking,
@@ -57,6 +62,7 @@ import {
   VoiceSettings,
 } from '../../lib/centavitoVoiceService';
 import { getVafiFinancialTruth } from '../../lib/vafiFinancialTruthEngine';
+import { CentavitoAvatar, CentavitoAvatarState } from './CentavitoAvatar';
 
 interface Props {
   isOpen: boolean;
@@ -82,7 +88,7 @@ const SCREEN_NAMES: Record<string, string> = {
   poa: 'POA Disponible',
   insights: 'Insights & Alertas',
   calendar: 'Calendario Fiscal',
-  assistant: 'Centavito Fullscreen',
+  assistant: 'Centavito Inmersivo 4.0',
   settings: 'Configuración & IA Admin',
 };
 
@@ -90,44 +96,44 @@ function getContextualPrompts(screen: string): string[] {
   if (screen === 'inteligencia-caja' || screen === 'cashflow' || screen === 'informe-flujo-caja') {
     return [
       '¿Cómo cerramos diciembre de 2026?',
+      'Ejecuta una simulación Monte Carlo del cierre 2026',
       '¿Cuál es el resultado neto del Numeral 11 del Derecho de Petición?',
       '¿Cuál es el rezago presupuestal (CxP y Reservas)?',
-      'Simula una caída del 15% en el recaudo pendiente de diciembre',
-      '¿Qué pasa con la brecha de apropiación 2.1.1 para nómina de diciembre?',
+      'Redacta un borrador de concepto financiero de cierre',
     ];
   }
   if (screen === 'presupuesto' || screen === 'presupuesto-comparativo' || screen === 'poa') {
     return [
       '¿Qué recursos requieren reaforo y qué dice la norma?',
+      'Verifica el equilibrio presupuestal y la conciliación con tesorería',
       '¿Cómo se compara el Proyecto 2027 ($523.290 M) frente a 2026?',
-      '¿Afecta el cierre de 2026 las apropiaciones del Presupuesto 2027?',
-      'Explica la diferencia de $480 M de Regalías SGR (R15)',
+      '¿Qué establece el Acuerdo 007 sobre los recursos 31, 32, 33 y 35?',
       'Detecta los riesgos financieros y fuentes en déficit',
     ];
   }
   if (screen === 'caja-hoy' || screen === 'tesoreria') {
     return [
-      '¿Por qué difiere la Caja Bancaria Tabla 2 ($139.541 M) de la Caja Teórica ($136.735 M)?',
-      '¿Cuál es la disponibilidad real hoy por recurso?',
+      'Concilia la Caja Bancaria Tabla 2 ($139.541 M) frente a la Caja Teórica',
       '¿Qué es el Comprobante 3550 y por qué no debe duplicarse?',
       '¿Qué fuentes tienen disponibilidad negativa hoy (R10.5, R16.0, R34)?',
+      '¿Cómo cubre la nómina de diciembre de $76.000 M?',
     ];
   }
   if (screen === 'predictive' || screen === 'multiyear' || screen === 'posgrados') {
     return [
-      'Simula una caída del 15% en el recaudo pendiente de diciembre',
-      '¿Cómo funciona la regla del 40% VAFI en Posgrados (R31)?',
-      '¿Cuál es la situación actual de Gratuidad (R10.5) y Posgrados (R31)?',
+      'Simula sensibilidad de Posgrados (R31) ante una caída del -15%',
+      'Muéstrame el análisis estadístico, HHI y backtesting de ingresos',
+      'Ejecuta una simulación Monte Carlo del cierre 2026',
       '¿Cómo impactan los Recursos del Balance al Presupuesto 2027?',
     ];
   }
   return [
     '¿Cómo cerramos diciembre de 2026?',
-    'Detecta los riesgos financieros y fuentes en déficit',
-    '¿Qué recursos requieren reaforo y qué dice la norma?',
-    '¿Cuál es el rezago presupuestal (CxP y Reservas)?',
+    'Ejecuta una simulación Monte Carlo del cierre 2026',
+    'Simula sensibilidad de Posgrados (R31) ante una caída del -15%',
+    'Muéstrame el análisis estadístico, HHI y backtesting de ingresos',
     '¿Cuál es el resultado neto del Numeral 11 del Derecho de Petición?',
-    'Simula una caída del 15% en el recaudo pendiente de diciembre',
+    'Redacta un borrador de concepto financiero de cierre',
   ];
 }
 
@@ -139,7 +145,7 @@ const tagClass = (tag: string) => {
   return 'bg-white/10 text-slate-300 border-white/15';
 };
 
-const WidgetRenderer: React.FC<{ widget: CentavitoRichWidget; onNavigate: (s: string) => void }> = ({ widget, onNavigate }) => {
+export const WidgetRenderer: React.FC<{ widget: CentavitoRichWidget; onNavigate: (s: string) => void }> = ({ widget, onNavigate }) => {
   if (widget.type === 'kpi_grid' && widget.kpis) {
     return (
       <div className="mt-2 p-2.5 rounded-xl bg-slate-900/70 border border-white/10 space-y-2">
@@ -177,9 +183,9 @@ const WidgetRenderer: React.FC<{ widget: CentavitoRichWidget; onNavigate: (s: st
                 <XAxis dataKey="name" stroke="#94a3b8" fontSize={10} />
                 <YAxis stroke="#94a3b8" fontSize={10} />
                 <Tooltip contentStyle={{ backgroundColor: '#0f172a', border: '1px solid rgba(255,255,255,0.15)', fontSize: '11px' }} />
-                <Bar dataKey="value" name="Principal ($M)" fill="#ffcc29" radius={[3, 3, 0, 0]} />
+                <Bar dataKey="value" name="Principal" fill="#ffcc29" radius={[3, 3, 0, 0]} />
                 {widget.chartData.some((d) => d.secondary !== undefined) && (
-                  <Bar dataKey="secondary" name="Secundario ($M)" fill="#a855f7" radius={[3, 3, 0, 0]} />
+                  <Bar dataKey="secondary" name="Secundario" fill="#a855f7" radius={[3, 3, 0, 0]} />
                 )}
               </BarChart>
             )}
@@ -221,6 +227,7 @@ const WidgetRenderer: React.FC<{ widget: CentavitoRichWidget; onNavigate: (s: st
             </div>
             <p className="text-slate-300 mt-0.5">{a.evidencia}</p>
             <button
+              type="button"
               onClick={() => onNavigate(a.moduloDestino)}
               className="mt-1 text-[10px] text-sky-300 hover:underline cursor-pointer"
             >
@@ -239,22 +246,44 @@ export const CentavitoGlobalDrawer: React.FC<Props> = ({ isOpen, onClose, curren
   const [responses, setResponses] = useState<CentavitoProtocol9Response[]>([]);
   const [expandedProtocol, setExpandedProtocol] = useState<Record<string, boolean>>({});
   const [showMemory, setShowMemory] = useState(false);
-  const [voiceSettings, setVoiceSettings] = useState<VoiceSettings>(DEFAULT_VOICE_SETTINGS);
+  const [memoryItems, setMemoryItems] = useState<CentavitoMemoryItem[]>(() => loadCentavitoMemory());
+  const [voiceSettings, setVoiceSettings] = useState<VoiceSettings>(() => loadVoiceSettings());
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [isListening, setIsListening] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
+  const [activeTtsProvider, setActiveTtsProvider] = useState<'server_neural' | 'web_speech' | null>(null);
+  const [avatarState, setAvatarState] = useState<CentavitoAvatarState>('idle');
+  const [audioAmplitude, setAudioAmplitude] = useState(0);
   const [interimText, setInterimText] = useState('');
   const [voiceError, setVoiceError] = useState<string | null>(null);
   const [navToast, setNavToast] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [isWide, setIsWide] = useState(false);
   const sttRef = useRef<SttController | null>(null);
+  const idleTimerRef = useRef<number | null>(null);
 
   const voiceCaps = detectVoiceCapabilities();
   const cfg = loadCentavitoConfig();
 
+  const updateVoice = (patch: Partial<VoiceSettings>) => {
+    setVoiceSettings((prev) => {
+      const next = { ...prev, ...patch };
+      saveVoiceSettings(next);
+      return next;
+    });
+  };
+
+  // Temporizador real de inactividad (pasa avatar a 'sleep' tras 90s sin interacción)
+  const resetSleepTimer = () => {
+    if (idleTimerRef.current !== null) window.clearTimeout(idleTimerRef.current);
+    idleTimerRef.current = window.setTimeout(() => {
+      setAvatarState((cur) => (cur === 'speaking' || cur === 'listening' ? cur : 'sleep'));
+    }, 90_000);
+  };
+
   useEffect(() => {
     if (!isOpen) return;
+    resetSleepTimer();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         stopCentavitoSpeaking();
@@ -263,7 +292,10 @@ export const CentavitoGlobalDrawer: React.FC<Props> = ({ isOpen, onClose, curren
       }
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      if (idleTimerRef.current !== null) window.clearTimeout(idleTimerRef.current);
+    };
   }, [isOpen, onClose]);
 
   useEffect(() => {
@@ -288,49 +320,89 @@ export const CentavitoGlobalDrawer: React.FC<Props> = ({ isOpen, onClose, curren
     userRole: 'DIRECTIVO_VAFI',
   };
 
+  const triggerSpeech = (text: string, postMood: CentavitoAvatarState) => {
+    if (!cfg.enableVoice || voiceSettings.muted || voiceSettings.textOnlyMode) {
+      setAvatarState(postMood);
+      return;
+    }
+    speakCentavitoText(text, voiceSettings, {
+      onStart: (prov) => {
+        setIsSpeaking(true);
+        setActiveTtsProvider(prov);
+        setAvatarState('speaking');
+      },
+      onAmplitude: (amp) => setAudioAmplitude(amp),
+      onEnd: () => {
+        setIsSpeaking(false);
+        setAudioAmplitude(0);
+        setAvatarState(postMood);
+        resetSleepTimer();
+        // Conversación continua únicamente cuando el usuario la activó explícitamente
+        if (voiceSettings.continuousMode && voiceCaps.sttSupported) {
+          setTimeout(() => handleToggleMic(true), 350);
+        }
+      },
+      onError: (msg) => setVoiceError(msg),
+    });
+  };
+
   const handleSubmit = (qText: string, fromVoice = false) => {
     const trimmed = qText.trim();
     if (!trimmed) return;
+    resetSleepTimer();
+    setAvatarState('analyzing');
     const ans = runCentavito2Query(trimmed, ctx, { fromVoice });
     setResponses((prev) => [ans, ...prev]);
+    setMemoryItems(loadCentavitoMemory());
     setInput('');
     setInterimText('');
-    if (cfg.enableVoice && voiceCaps.ttsSupported && !voiceSettings.muted && !voiceSettings.textOnlyMode) {
-      speakCentavitoText(
-        ans.speechSummary,
-        voiceSettings,
-        () => setIsSpeaking(true),
-        () => setIsSpeaking(false)
-      );
-    }
+    const mood: CentavitoAvatarState = ans.blockedBySecurity
+      ? 'error'
+      : ans.suggestedAvatarState || 'positive';
+    triggerSpeech(ans.speechSummary, mood);
   };
 
-  const handleToggleMic = () => {
-    if (isListening) {
+  const handleToggleMic = (forceStart = false) => {
+    resetSleepTimer();
+    if (isListening && !forceStart) {
       sttRef.current?.stop();
       setIsListening(false);
+      setAudioAmplitude(0);
+      setAvatarState('idle');
       return;
     }
     setVoiceError(null);
     setInterimText('');
     setIsListening(true);
+    setAvatarState('listening');
     sttRef.current = startCentavitoListening(voiceSettings.lang, {
       onInterim: (t) => setInterimText(t),
+      onMicLevel: (lvl) => setAudioAmplitude(lvl),
       onFinal: (t) => {
         setIsListening(false);
+        setAudioAmplitude(0);
+        setAvatarState('understanding');
         handleSubmit(t, true);
       },
       onError: (msg) => {
         setVoiceError(msg);
         setIsListening(false);
+        setAudioAmplitude(0);
+        setAvatarState('error');
       },
-      onEnd: () => setIsListening(false),
+      onEnd: () => {
+        setIsListening(false);
+        setAudioAmplitude(0);
+      },
     });
   };
 
   const handleFileUpload = async (file: File) => {
+    resetSleepTimer();
+    setAvatarState('analyzing');
     const ans = await analyzeUploadedFileSafely(file);
     setResponses((prev) => [ans, ...prev]);
+    setAvatarState(ans.blockedBySecurity ? 'error' : 'positive');
   };
 
   const handleCopyResponse = async (r: CentavitoProtocol9Response) => {
@@ -354,7 +426,7 @@ export const CentavitoGlobalDrawer: React.FC<Props> = ({ isOpen, onClose, curren
 
   const handleExportResponseMd = (r: CentavitoProtocol9Response) => {
     const md = [
-      `# Análisis Financiero — CENTAVITO 2.0 (UPTC VAFI)`,
+      `# Análisis Financiero — CENTAVITO AI 4.0 (UPTC VAFI)`,
       `- **Módulo de contexto:** ${SCREEN_NAMES[currentScreen] || currentScreen}`,
       `- **Fecha de corte:** ${r.fechaCorte}`,
       `- **Fuente:** ${r.fuenteInformacion}`,
@@ -389,43 +461,60 @@ export const CentavitoGlobalDrawer: React.FC<Props> = ({ isOpen, onClose, curren
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `Centavito_Analisis_${r.id}.md`;
+    a.download = `Centavito4_Analisis_${r.id}.md`;
     a.click();
     URL.revokeObjectURL(url);
     setNavToast('Análisis exportado en formato Markdown (.md)');
   };
 
-  const memoryItems = loadCentavitoMemory();
   const contextualPrompts = getContextualPrompts(currentScreen);
 
   return (
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Copiloto Financiero Centavito 2.0"
+      aria-label="Copiloto Financiero Centavito AI 4.0"
       className={`fixed inset-y-0 right-0 z-50 w-full ${
         isWide ? 'max-w-3xl' : 'max-w-xl'
-      } bg-[#090d16]/95 backdrop-blur-2xl border-l border-white/15 shadow-2xl flex flex-col transition-all duration-200 print:hidden`}
+      } bg-[#090d16]/96 backdrop-blur-2xl border-l border-white/15 shadow-2xl flex flex-col transition-all duration-200 print:hidden`}
     >
-      {/* Header contextual */}
-      <div className="p-4 border-b border-white/10 flex items-center justify-between gap-2 bg-slate-950/60">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#ffcc29]/25 to-purple-500/25 border border-[#ffcc29]/40 flex items-center justify-center text-[#ffcc29] shrink-0">
-            <Bot size={20} />
-          </div>
+      {/* Header contextual con Avatar 3D en vivo */}
+      <div className="p-3.5 border-b border-white/10 flex items-center justify-between gap-2 bg-slate-950/75">
+        <div className="flex items-center gap-3 min-w-0">
+          <CentavitoAvatar
+            state={avatarState}
+            audioAmplitude={audioAmplitude}
+            size="copilot"
+            animationLevel={cfg.avatarAnimationLevel}
+          />
           <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
-              <h2 className="text-sm font-extrabold text-white">CENTAVITO 2.0 · Copiloto VAFI</h2>
+              <h2 className="text-sm font-extrabold text-white">CENTAVITO AI 4.0</h2>
               <span className="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-mono">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" /> En línea
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                {activeTtsProvider === 'server_neural' ? 'Voz Neuronal' : '38 Tools · es-CO'}
               </span>
             </div>
-            <div className="text-[11px] text-slate-400 truncate">
+            <div className="text-[11px] text-slate-400 truncate mt-0.5">
               Módulo: <span className="text-amber-300 font-semibold">{SCREEN_NAMES[currentScreen] || currentScreen}</span> · {truth.alertasProactivas.length} alertas
             </div>
           </div>
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              stopCentavitoSpeaking();
+              sttRef.current?.stop();
+              onClose();
+              onNavigate('assistant');
+            }}
+            title="Abrir Modo Inmersivo Pantalla Completa"
+            aria-label="Abrir Modo Inmersivo"
+            className="px-2 py-1.5 rounded-lg bg-[#ffcc29]/15 hover:bg-[#ffcc29]/25 text-[#ffcc29] border border-[#ffcc29]/35 text-[10px] font-bold cursor-pointer hidden sm:inline-flex items-center gap-1"
+          >
+            <Sparkles size={12} /> Inmersivo
+          </button>
           {responses.length > 0 && (
             <button
               type="button"
@@ -448,8 +537,11 @@ export const CentavitoGlobalDrawer: React.FC<Props> = ({ isOpen, onClose, curren
           </button>
           <button
             type="button"
-            onClick={() => setShowMemory((s) => !s)}
-            title="Memoria conversacional controlada"
+            onClick={() => {
+              setMemoryItems(loadCentavitoMemory());
+              setShowMemory((s) => !s);
+            }}
+            title="Memoria multinivel controlada"
             aria-label="Ver memoria conversacional"
             className={`p-2 rounded-lg border text-xs cursor-pointer ${showMemory ? 'bg-[#ffcc29] text-black border-[#ffcc29]' : 'bg-white/5 text-slate-300 border-white/10 hover:bg-white/10'}`}
           >
@@ -470,30 +562,73 @@ export const CentavitoGlobalDrawer: React.FC<Props> = ({ isOpen, onClose, curren
         </div>
       </div>
 
-      {/* Barra de controles de Centavito Voice (Sección 7) */}
-      <div className="px-4 py-2 border-b border-white/10 bg-slate-900/50 flex flex-wrap items-center justify-between gap-2 text-[11px]">
-        <div className="flex items-center gap-2">
+      {/* Barra de controles de Centavito Voice 4.0 */}
+      <div className="px-4 py-2 border-b border-white/10 bg-slate-900/55 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+        <div className="flex items-center gap-1.5 flex-wrap">
           <button
-            onClick={() => setVoiceSettings((v) => ({ ...v, textOnlyMode: !v.textOnlyMode }))}
+            type="button"
+            onClick={() => updateVoice({ textOnlyMode: !voiceSettings.textOnlyMode })}
             className={`px-2 py-1 rounded border cursor-pointer ${voiceSettings.textOnlyMode ? 'bg-slate-700 text-white border-white/20' : 'bg-amber-500/15 text-amber-300 border-amber-500/30'}`}
           >
-            {voiceSettings.textOnlyMode ? 'Solo texto' : 'Voz activa'}
+            {voiceSettings.textOnlyMode ? 'Solo texto' : 'Voz femenina'}
           </button>
           <button
+            type="button"
             onClick={() => {
               stopCentavitoSpeaking();
-              setVoiceSettings((v) => ({ ...v, muted: !v.muted }));
+              setIsSpeaking(false);
+              setAudioAmplitude(0);
+              updateVoice({ muted: !voiceSettings.muted });
             }}
             title="Silenciar / activar lectura"
+            aria-label="Silenciar o activar lectura por voz"
             className="p-1.5 rounded bg-white/5 hover:bg-white/10 text-slate-200 border border-white/10 cursor-pointer"
           >
             {voiceSettings.muted ? <VolumeX size={13} className="text-rose-400" /> : <Volume2 size={13} className="text-sky-300" />}
           </button>
+          <button
+            type="button"
+            onClick={() =>
+              repeatLastCentavitoSpeech(voiceSettings, {
+                onStart: (prov) => {
+                  setIsSpeaking(true);
+                  setActiveTtsProvider(prov);
+                  setAvatarState('speaking');
+                },
+                onAmplitude: (amp) => setAudioAmplitude(amp),
+                onEnd: () => {
+                  setIsSpeaking(false);
+                  setAudioAmplitude(0);
+                  setAvatarState('idle');
+                },
+              })
+            }
+            title="Repetir última respuesta hablada"
+            aria-label="Repetir última respuesta"
+            className="p-1.5 rounded bg-white/5 hover:bg-white/10 text-slate-200 border border-white/10 cursor-pointer"
+          >
+            <Repeat size={13} />
+          </button>
+          <button
+            type="button"
+            onClick={() => updateVoice({ continuousMode: !voiceSettings.continuousMode })}
+            title="Conversación continua por voz (requiere consentimiento activo)"
+            className={`px-2 py-1 rounded border cursor-pointer text-[10px] ${
+              voiceSettings.continuousMode
+                ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                : 'bg-white/5 text-slate-400 border-white/10'
+            }`}
+          >
+            {voiceSettings.continuousMode ? 'Continua: ON' : 'Continua: OFF'}
+          </button>
           {isSpeaking && (
             <button
+              type="button"
               onClick={() => {
                 stopCentavitoSpeaking();
                 setIsSpeaking(false);
+                setAudioAmplitude(0);
+                setAvatarState('idle');
               }}
               className="px-2 py-1 rounded bg-rose-500/20 text-rose-300 border border-rose-500/40 flex items-center gap-1 cursor-pointer"
             >
@@ -505,23 +640,23 @@ export const CentavitoGlobalDrawer: React.FC<Props> = ({ isOpen, onClose, curren
           <select
             aria-label="Velocidad de voz"
             value={voiceSettings.rate}
-            onChange={(e) => setVoiceSettings((v) => ({ ...v, rate: Number(e.target.value) }))}
+            onChange={(e) => updateVoice({ rate: Number(e.target.value) })}
             className="bg-slate-950 border border-white/15 rounded px-1.5 py-0.5 text-[10px] text-slate-200"
           >
             <option value={0.85}>0.85x</option>
             <option value={1.0}>1.0x</option>
             <option value={1.05}>1.05x</option>
-            <option value={1.2}>1.2x</option>
-            <option value={1.35}>1.35x</option>
+            <option value={1.15}>1.15x</option>
+            <option value={1.3}>1.3x</option>
           </select>
           {voices.length > 0 && (
             <select
-              aria-label="Voz en español"
+              aria-label="Voz femenina en español"
               value={voiceSettings.voiceURI}
-              onChange={(e) => setVoiceSettings((v) => ({ ...v, voiceURI: e.target.value }))}
+              onChange={(e) => updateVoice({ voiceURI: e.target.value })}
               className="bg-slate-950 border border-white/15 rounded px-1.5 py-0.5 text-[10px] text-slate-200 max-w-[130px]"
             >
-              <option value="">Auto (es-CO)</option>
+              <option value="">Auto (Femenina CO)</option>
               {voices.map((v) => (
                 <option key={v.voiceURI} value={v.voiceURI}>{v.name} ({v.lang})</option>
               ))}
@@ -533,46 +668,71 @@ export const CentavitoGlobalDrawer: React.FC<Props> = ({ isOpen, onClose, curren
       {navToast && (
         <div className="px-4 py-1.5 bg-sky-500/20 border-b border-sky-500/30 text-[11px] text-sky-200 flex items-center justify-between">
           <span>{navToast}</span>
-          <button onClick={() => setNavToast(null)} className="text-sky-300 cursor-pointer">×</button>
+          <button type="button" onClick={() => setNavToast(null)} className="text-sky-300 cursor-pointer">×</button>
         </div>
       )}
 
       {voiceError && (
-        <div className="px-4 py-1.5 bg-amber-500/20 border-b border-amber-500/30 text-[11px] text-amber-200">
-          {voiceError}
+        <div className="px-4 py-1.5 bg-amber-500/20 border-b border-amber-500/30 text-[11px] text-amber-200 flex items-center justify-between">
+          <span>{voiceError}</span>
+          <button type="button" onClick={() => setVoiceError(null)} className="text-amber-300 cursor-pointer">×</button>
         </div>
       )}
 
-      {/* Panel desplegable de Memoria Controlada (Sección 6.4) */}
+      {/* Panel desplegable de Memoria Multinivel Editable y Eliminable */}
       {showMemory && (
-        <div className="p-3 border-b border-white/10 bg-slate-900/90 space-y-2 max-h-48 overflow-y-auto text-xs">
+        <div className="p-3 border-b border-white/10 bg-slate-900/95 space-y-2 max-h-56 overflow-y-auto text-xs">
           <div className="flex items-center justify-between">
-            <span className="font-bold text-amber-300">Memoria Conversacional Controlada ({memoryItems.length})</span>
+            <span className="font-bold text-amber-300">Memoria Histórica Aislada ({memoryItems.length})</span>
             <button
+              type="button"
               onClick={() => {
                 clearCentavitoMemory();
+                setMemoryItems([]);
                 setShowMemory(false);
               }}
               className="text-[11px] text-rose-300 hover:underline flex items-center gap-1 cursor-pointer"
             >
-              <Trash2 size={11} /> Borrar memoria
+              <Trash2 size={11} /> Borrar toda
             </button>
           </div>
           {memoryItems.length === 0 ? (
-            <p className="text-[11px] text-slate-400">Sin historial almacenado. La memoria nunca guarda datos personales ni credenciales.</p>
+            <p className="text-[11px] text-slate-400">Sin historial guardado. Aislada por usuario; nunca almacena credenciales ni PII.</p>
           ) : (
-            memoryItems.slice(0, 6).map((m) => (
-              <button
-                key={m.id}
-                onClick={() => {
-                  handleSubmit(m.question);
-                  setShowMemory(false);
-                }}
-                className="w-full text-left p-2 rounded bg-white/5 hover:bg-white/10 border border-white/10 cursor-pointer"
-              >
-                <div className="text-[11px] font-semibold text-white truncate">{m.question}</div>
-                <div className="text-[10px] text-slate-400">{m.timestamp} · {m.screen}</div>
-              </button>
+            memoryItems.slice(0, 8).map((m) => (
+              <div key={m.id} className="p-2 rounded bg-white/5 border border-white/10 flex items-start justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleSubmit(m.question);
+                    setShowMemory(false);
+                  }}
+                  className="text-left min-w-0 flex-1 cursor-pointer"
+                >
+                  <div className="text-[11px] font-semibold text-white truncate">{m.question}</div>
+                  <div className="text-[10px] text-slate-400">{m.timestamp} · {m.screen} {m.pinned ? '· Fijada' : ''}</div>
+                </button>
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setMemoryItems(updateCentavitoMemoryNote(m.id, m.note || '', !m.pinned))}
+                    title={m.pinned ? 'Desfijar' : 'Fijar en memoria'}
+                    aria-label="Fijar elemento de memoria"
+                    className={`p-1 rounded cursor-pointer ${m.pinned ? 'text-amber-300 bg-amber-500/15' : 'text-slate-400 hover:text-white'}`}
+                  >
+                    <Pin size={11} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMemoryItems(deleteCentavitoMemoryItem(m.id))}
+                    title="Eliminar registro de memoria"
+                    aria-label="Eliminar registro de memoria"
+                    className="p-1 rounded text-slate-400 hover:text-rose-300 cursor-pointer"
+                  >
+                    <Trash2 size={11} />
+                  </button>
+                </div>
+              </div>
             ))
           )}
         </div>
@@ -584,15 +744,15 @@ export const CentavitoGlobalDrawer: React.FC<Props> = ({ isOpen, onClose, curren
           <div className="space-y-3">
             <div className="p-3.5 rounded-2xl bg-white/5 border border-white/10 text-xs text-slate-200 space-y-1.5">
               <div className="flex items-center gap-1.5 text-[#ffcc29] font-bold">
-                <Sparkles size={14} /> Copiloto Determinístico Contextual (0% cifras inventadas)
+                <Sparkles size={14} /> Centavito AI 4.0 · Copiloto Financiero UPTC (38 herramientas)
               </div>
               <p className="text-slate-300 leading-relaxed">
-                Pregúntame por voz o texto sobre el cierre fiscal 2026, el Numeral 11 del Derecho de Petición, rezago (CxP/Reservas), reaforos, normas UPTC, simulaciones de estrés o cualquier recurso (p.ej. <code>R10.5</code>, <code>R31</code>, <code>R34</code>).
+                Hola, soy Centavito. Puedo explicarte con cifras verificadas el cierre fiscal 2026, ejecutar simulaciones Monte Carlo y sensibilidad de Posgrados (<code>R31</code>), analizar series con backtesting, consultar 10 normas UPTC y redactar borradores de conceptos financieros.
               </p>
             </div>
             <div className="space-y-1.5">
               <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-                Sugerencias contextuales para {SCREEN_NAMES[currentScreen] || currentScreen}
+                Sugerencias para {SCREEN_NAMES[currentScreen] || currentScreen}
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {contextualPrompts.map((qp, i) => (
@@ -621,15 +781,13 @@ export const CentavitoGlobalDrawer: React.FC<Props> = ({ isOpen, onClose, curren
               </div>
 
               <div className={`p-3.5 rounded-2xl rounded-tl-sm border text-xs space-y-2.5 ${r.blockedBySecurity ? 'bg-rose-950/30 border-rose-500/40' : 'bg-white/5 border-white/10'}`}>
-                {/* Metadatos de trazabilidad */}
                 <div className="flex flex-wrap items-center justify-between gap-1 text-[10px] font-mono text-slate-400">
                   <span className="flex items-center gap-1 text-sky-300">
                     <ShieldCheck size={11} /> {r.modelRoute} · {r.latencyMs}ms {r.cached ? '· CACHÉ' : ''}
                   </span>
-                  <span>Tools: {r.toolsExecuted.join(', ') || 'Seguridad'}</span>
+                  <span>Tools ({r.toolsExecuted.length}): {r.toolsExecuted.join(', ') || 'Seguridad'}</span>
                 </div>
 
-                {/* 1. Respuesta Ejecutiva */}
                 <p className="text-slate-100 leading-relaxed">
                   {r.respuestaEjecutiva.split(/(\*\*.*?\*\*)/g).map((p, idx) =>
                     p.startsWith('**') && p.endsWith('**') ? (
@@ -640,17 +798,16 @@ export const CentavitoGlobalDrawer: React.FC<Props> = ({ isOpen, onClose, curren
                   )}
                 </p>
 
-                {/* Widgets dinámicos (KPIs, Gráficos, Tablas, Alertas) */}
                 {r.widgets.map((w, wi) => (
                   <WidgetRenderer key={wi} widget={w} onNavigate={onNavigate} />
                 ))}
 
-                {/* Acciones seguras del Navegador Inteligente (Sección 9) */}
                 {r.navActions.length > 0 && (
                   <div className="flex flex-wrap gap-1.5 pt-1">
                     {r.navActions.map((act) => (
                       <button
                         key={act.id}
+                        type="button"
                         onClick={() => {
                           const msg = executeCentavitoNavAction(act, onNavigate);
                           setNavToast(msg);
@@ -663,7 +820,6 @@ export const CentavitoGlobalDrawer: React.FC<Props> = ({ isOpen, onClose, curren
                   </div>
                 )}
 
-                {/* Barra de acciones: Copiar, Exportar MD, Regenerar, Protocolo */}
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/10">
                   <button
                     type="button"
@@ -675,6 +831,14 @@ export const CentavitoGlobalDrawer: React.FC<Props> = ({ isOpen, onClose, curren
                   </button>
 
                   <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => triggerSpeech(r.speechSummary, r.suggestedAvatarState || 'idle')}
+                      title="Escuchar esta respuesta"
+                      className="px-2 py-1 rounded-md bg-white/5 hover:bg-white/10 text-[10px] font-mono text-slate-300 border border-white/10 inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Volume2 size={11} /> Leer
+                    </button>
                     <button
                       type="button"
                       onClick={() => handleCopyResponse(r)}
@@ -698,7 +862,7 @@ export const CentavitoGlobalDrawer: React.FC<Props> = ({ isOpen, onClose, curren
                       title="Regenerar análisis"
                       className="px-2 py-1 rounded-md bg-white/5 hover:bg-white/10 text-[10px] font-mono text-slate-300 border border-white/10 inline-flex items-center gap-1 cursor-pointer"
                     >
-                      <RotateCcw size={11} /> Regenerar
+                      <RotateCcw size={11} />
                     </button>
                   </div>
                 </div>
@@ -716,12 +880,12 @@ export const CentavitoGlobalDrawer: React.FC<Props> = ({ isOpen, onClose, curren
                   </div>
                 )}
 
-                {/* Sugerencias de profundización */}
                 {r.suggestedFollowUps.length > 0 && (
                   <div className="flex flex-wrap gap-1 pt-1 border-t border-white/10">
                     {r.suggestedFollowUps.map((sf, si) => (
                       <button
                         key={si}
+                        type="button"
                         onClick={() => handleSubmit(sf)}
                         className="text-[10px] px-2 py-1 rounded bg-white/5 hover:bg-white/10 text-slate-300 border border-white/10 cursor-pointer"
                       >
@@ -738,17 +902,17 @@ export const CentavitoGlobalDrawer: React.FC<Props> = ({ isOpen, onClose, curren
 
       {/* Transcripción en tiempo real si el micrófono está activo */}
       {isListening && (
-        <div className="px-4 py-2 bg-rose-500/15 border-t border-rose-500/30 text-xs text-rose-200 flex items-center justify-between">
+        <div className="px-4 py-2 bg-emerald-500/15 border-t border-emerald-500/30 text-xs text-emerald-200 flex items-center justify-between">
           <span className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-rose-400 animate-pulse" />
+            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
             Escuchando ({voiceSettings.lang})... {interimText || 'Hable ahora'}
           </span>
-          <button onClick={handleToggleMic} className="text-[11px] font-bold underline cursor-pointer">Detener</button>
+          <button type="button" onClick={() => handleToggleMic()} className="text-[11px] font-bold underline cursor-pointer">Detener</button>
         </div>
       )}
 
       {/* Barra de entrada con Voz + Carga segura de archivos + Envío */}
-      <div className="p-3 border-t border-white/10 bg-slate-950/80 flex items-center gap-2">
+      <div className="p-3 border-t border-white/10 bg-slate-950/85 flex items-center gap-2">
         <label
           title="Inspeccionar archivo CSV/JSON/TXT (máx 2 MB, solo lectura)"
           className="p-2.5 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 border border-white/10 cursor-pointer"
@@ -764,12 +928,14 @@ export const CentavitoGlobalDrawer: React.FC<Props> = ({ isOpen, onClose, curren
 
         {cfg.enableVoice && !voiceSettings.textOnlyMode && (
           <button
-            onClick={handleToggleMic}
+            type="button"
+            onClick={() => handleToggleMic()}
             disabled={!voiceCaps.sttSupported}
-            title={voiceCaps.sttSupported ? 'Iniciar/detener consulta por voz (es-CO)' : 'STT no soportado en este navegador'}
+            title={voiceCaps.sttSupported ? 'Activar/detener consulta por voz (es-CO)' : 'STT no soportado en este navegador'}
+            aria-label="Activar o detener micrófono"
             className={`p-2.5 rounded-xl border cursor-pointer transition-all ${
               isListening
-                ? 'bg-rose-500 text-white border-rose-400'
+                ? 'bg-emerald-500 text-black border-emerald-300'
                 : 'bg-white/5 hover:bg-white/10 text-amber-300 border-white/10 disabled:opacity-40'
             }`}
           >
@@ -782,11 +948,12 @@ export const CentavitoGlobalDrawer: React.FC<Props> = ({ isOpen, onClose, curren
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && handleSubmit(input)}
-          placeholder="Pregunte sobre cierre 2026, Numeral 11, rezago, R10.5..."
+          placeholder="Pregunte sobre cierre 2026, Monte Carlo, R31, Numeral 11..."
           className="flex-1 bg-white/5 border border-white/15 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-[#ffcc29]"
         />
 
         <button
+          type="button"
           onClick={() => handleSubmit(input)}
           aria-label="Enviar consulta"
           className="p-2.5 rounded-xl bg-[#ffcc29] hover:bg-amber-400 text-black font-bold cursor-pointer"
