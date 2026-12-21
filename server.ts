@@ -28,6 +28,9 @@ interface TelemetryStats {
   blockedInjections: number;
   rateLimitedCount: number;
   errorCount: number;
+  ttsRequests: number;
+  ttsNeuralHits: number;
+  ttsFallbacks: number;
   avgLatencyMs: number;
   totalLatencyMs: number;
   estimatedInputTokens: number;
@@ -46,6 +49,9 @@ const telemetry: TelemetryStats = {
   blockedInjections: 0,
   rateLimitedCount: 0,
   errorCount: 0,
+  ttsRequests: 0,
+  ttsNeuralHits: 0,
+  ttsFallbacks: 0,
   avgLatencyMs: 0,
   totalLatencyMs: 0,
   estimatedInputTokens: 0,
@@ -89,6 +95,183 @@ function rateLimitChat(req: Request, res: Response, next: NextFunction) {
   }
   bucket.count += 1;
   return next();
+}
+
+function validateOrigin(req: Request, res: Response, next: NextFunction) {
+  const origin = req.headers.origin;
+  if (!origin) return next();
+  try {
+    const originHost = new URL(origin).host.toLowerCase();
+    const reqHost = (req.headers.host || "").toLowerCase();
+    const extraAllowed = (process.env.ALLOWED_ORIGINS || "")
+      .split(",")
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean);
+    const isLocal = originHost.startsWith("localhost:") || originHost.startsWith("127.0.0.1:");
+    const isSameHost = Boolean(reqHost && originHost === reqHost);
+    const isAllowedVercel = originHost === "vafi.vercel.app" || originHost.endsWith(".vercel.app");
+    if (isSameHost || isLocal || isAllowedVercel || extraAllowed.includes(originHost)) {
+      return next();
+    }
+    return res.status(403).json({ fallback: true, error: "FORBIDDEN_ORIGIN", message: "Origen no autorizado." });
+  } catch {
+    return res.status(403).json({ fallback: true, error: "INVALID_ORIGIN", message: "Cabecera Origin inválida." });
+  }
+}
+
+function getConfiguredProvidersStatus() {
+  return {
+    llm: {
+      gemini: Boolean(process.env.GEMINI_API_KEY),
+      openai: Boolean(process.env.OPENAI_API_KEY),
+      deterministicLocal: true,
+    },
+    tts: {
+      azure: Boolean(process.env.AZURE_SPEECH_KEY && process.env.AZURE_SPEECH_REGION),
+      openai: Boolean(process.env.OPENAI_API_KEY),
+      googleCloud: Boolean(process.env.GOOGLE_TTS_API_KEY),
+      elevenlabs: Boolean(process.env.ELEVENLABS_API_KEY),
+      fishAudio: Boolean(process.env.FISH_API_KEY),
+      webSpeechFallback: true,
+    },
+  };
+}
+
+function escapeXml(str: string): string {
+  return str
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
+}
+
+async function synthesizeServerNeuralTts(
+  text: string,
+  voicePref: string,
+  rate: number
+): Promise<{ audio: Buffer; contentType: string; provider: string } | null> {
+  const safeRate = Math.min(1.4, Math.max(0.75, Number(rate) || 1.0));
+
+  // 1. Azure AI Speech — Voz nativa colombiana femenina es-CO-SalomeNeural (prioridad #1)
+  if (process.env.AZURE_SPEECH_KEY && process.env.AZURE_SPEECH_REGION) {
+    try {
+      const azureVoice = voicePref && voicePref.startsWith("es-") ? voicePref : "es-CO-SalomeNeural";
+      const ratePct = `${Math.round((safeRate - 1) * 100)}%`;
+      const ssml = `<speak version='1.0' xml:lang='es-CO'><voice name='${azureVoice}'><prosody rate='${ratePct}'>${escapeXml(text)}</prosody></voice></speak>`;
+      const r = await fetch(
+        `https://${process.env.AZURE_SPEECH_REGION}.tts.speech.microsoft.com/cognitiveservices/v1`,
+        {
+          method: "POST",
+          headers: {
+            "Ocp-Apim-Subscription-Key": process.env.AZURE_SPEECH_KEY,
+            "Content-Type": "application/ssml+xml",
+            "X-Microsoft-OutputFormat": "audio-24khz-48kbitrate-mono-mp3",
+            "User-Agent": "VAFI-Centavito-4.0",
+          },
+          body: ssml,
+        }
+      );
+      if (r.ok) {
+        return { audio: Buffer.from(await r.arrayBuffer()), contentType: "audio/mpeg", provider: "azure_es_CO" };
+      }
+    } catch { /* fallback al siguiente proveedor */ }
+  }
+
+  // 2. OpenAI TTS (gpt-4o-mini-tts / tts-1 — voz femenina cálida nova / coral)
+  if (process.env.OPENAI_API_KEY) {
+    try {
+      const oaVoice = ["nova", "coral", "shimmer", "alloy"].includes(voicePref) ? voicePref : "nova";
+      const r = await fetch("https://api.openai.com/v1/audio/speech", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          model: process.env.OPENAI_TTS_MODEL || "gpt-4o-mini-tts",
+          voice: oaVoice,
+          input: text,
+          speed: safeRate,
+          response_format: "mp3",
+          instructions: "Habla en español colombiano natural, cálido, profesional y sereno, adecuado para una asesora financiera universitaria.",
+        }),
+      });
+      if (r.ok) {
+        return { audio: Buffer.from(await r.arrayBuffer()), contentType: "audio/mpeg", provider: "openai_tts" };
+      }
+    } catch { /* fallback al siguiente proveedor */ }
+  }
+
+  // 3. Google Cloud Text-to-Speech (es-US-Studio-B / es-US-Neural2-A)
+  if (process.env.GOOGLE_TTS_API_KEY) {
+    try {
+      const r = await fetch(
+        `https://texttospeech.googleapis.com/v1/text:synthesize?key=${encodeURIComponent(process.env.GOOGLE_TTS_API_KEY)}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            input: { text },
+            voice: { languageCode: "es-US", name: voicePref === "es-US-Studio-B" ? "es-US-Studio-B" : "es-US-Neural2-A", ssmlGender: "FEMALE" },
+            audioConfig: { audioEncoding: "MP3", speakingRate: safeRate },
+          }),
+        }
+      );
+      if (r.ok) {
+        const data: any = await r.json();
+        if (data?.audioContent) {
+          return { audio: Buffer.from(data.audioContent, "base64"), contentType: "audio/mpeg", provider: "google_cloud_tts" };
+        }
+      }
+    } catch { /* fallback al siguiente proveedor */ }
+  }
+
+  // 4. ElevenLabs (eleven_multilingual_v2)
+  if (process.env.ELEVENLABS_API_KEY) {
+    try {
+      const voiceId = process.env.ELEVENLABS_VOICE_ID || "EXAVITQu4vr4xnSDxMaL";
+      const r = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}`, {
+        method: "POST",
+        headers: {
+          "xi-api-key": process.env.ELEVENLABS_API_KEY,
+          "Content-Type": "application/json",
+          Accept: "audio/mpeg",
+        },
+        body: JSON.stringify({
+          text,
+          model_id: "eleven_multilingual_v2",
+          voice_settings: { stability: 0.55, similarity_boost: 0.78 },
+        }),
+      });
+      if (r.ok) {
+        return { audio: Buffer.from(await r.arrayBuffer()), contentType: "audio/mpeg", provider: "elevenlabs" };
+      }
+    } catch { /* fallback al siguiente proveedor */ }
+  }
+
+  // 5. Fish Audio (si está configurado en entorno)
+  if (process.env.FISH_API_KEY) {
+    try {
+      const r = await fetch("https://api.fish.audio/v1/tts", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${process.env.FISH_API_KEY}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          text,
+          format: "mp3",
+          ...(process.env.FISH_VOICE_ID ? { reference_id: process.env.FISH_VOICE_ID } : {}),
+        }),
+      });
+      if (r.ok) {
+        return { audio: Buffer.from(await r.arrayBuffer()), contentType: "audio/mpeg", provider: "fish_audio" };
+      }
+    } catch { /* ignore */ }
+  }
+
+  return null;
 }
 
 // Defensa contra Prompt Injection (Sección 14)
@@ -226,13 +409,27 @@ async function startServer() {
 
   // Endpoint de salud y observabilidad de IA (sin exponer credenciales ni PII)
   app.get("/api/health", (_req: Request, res: Response) => {
+    const providers = getConfiguredProvidersStatus();
     res.json({
       status: "ok",
-      service: "VAFI-UPTC-API",
-      geminiConfigured: Boolean(process.env.GEMINI_API_KEY),
+      service: "VAFI-UPTC-API-4.0",
+      geminiConfigured: providers.llm.gemini,
+      providers,
       dataSourceLastLoaded: telemetry.dataSourceLastLoaded,
       dataSourceBytes: telemetry.dataSourceBytes,
       uptimeSec: Math.round(process.uptime()),
+    });
+  });
+
+  app.get("/api/ai/status", (_req: Request, res: Response) => {
+    const providers = getConfiguredProvidersStatus();
+    const anyNeuralTts = Object.entries(providers.tts).some(([k, v]) => k !== "webSpeechFallback" && v);
+    res.json({
+      version: "CENTAVITO-AI-4.0",
+      providers,
+      activeTtsMode: anyNeuralTts ? "SERVER_NEURAL_READY" : "WEB_SPEECH_FALLBACK",
+      dataSourceBytes: telemetry.dataSourceBytes,
+      dataSourceLastLoaded: telemetry.dataSourceLastLoaded,
     });
   });
 
@@ -241,15 +438,50 @@ async function startServer() {
       ...telemetry,
       cacheSize: responseCache.size,
       geminiConfigured: Boolean(process.env.GEMINI_API_KEY),
+      providers: getConfiguredProvidersStatus(),
     });
   });
 
-  // Ruta API endurecida para CENTAVITO 2.0
-  app.post("/api/chat", rateLimitChat, async (req: Request, res: Response) => {
+  // Proxy seguro de síntesis de voz neuronal femenina (secretos exclusivamente en servidor)
+  app.post("/api/tts", validateOrigin, rateLimitChat, async (req: Request, res: Response) => {
+    telemetry.ttsRequests += 1;
+    try {
+      const { text, voice, rate } = req.body || {};
+      if (!text || typeof text !== "string") {
+        return res.status(400).json({ fallback: true, error: "INVALID_TEXT" });
+      }
+      const cleanText = sanitizePrompt(text).slice(0, 650);
+      if (!cleanText) {
+        return res.status(400).json({ fallback: true, error: "EMPTY_TEXT" });
+      }
+
+      const synthesized = await synthesizeServerNeuralTts(cleanText, String(voice || "auto"), Number(rate || 1.0));
+      if (!synthesized) {
+        telemetry.ttsFallbacks += 1;
+        return res.status(200).json({
+          fallback: true,
+          reason: "NO_SERVER_TTS_CONFIGURED",
+          message: "Sin proveedor TTS neuronal en servidor; usando respaldo Web Speech API femenino.",
+        });
+      }
+
+      telemetry.ttsNeuralHits += 1;
+      res.setHeader("Content-Type", synthesized.contentType);
+      res.setHeader("X-Centavito-Tts-Provider", synthesized.provider);
+      res.setHeader("Cache-Control", "no-store");
+      return res.status(200).send(synthesized.audio);
+    } catch {
+      telemetry.ttsFallbacks += 1;
+      return res.status(200).json({ fallback: true, reason: "TTS_SYNTHESIS_ERROR" });
+    }
+  });
+
+  // Ruta API endurecida para CENTAVITO 4.0 (secretos exclusivamente del lado del servidor)
+  app.post("/api/chat", validateOrigin, rateLimitChat, async (req: Request, res: Response) => {
     const startMs = Date.now();
     telemetry.totalQueries += 1;
     try {
-      const { prompt, history, context, apiKey: clientApiKey } = req.body || {};
+      const { prompt, history, context } = req.body || {};
 
       if (!prompt || typeof prompt !== "string") {
         return res.status(400).json({ error: "No se proporcionó consulta válida (prompt)." });
@@ -290,15 +522,15 @@ async function startServer() {
         });
       }
 
-      // Priorizar siempre variable de entorno del servidor; aceptar clave cliente solo si se provee explícitamente por header autorizado
-      const activeApiKey = process.env.GEMINI_API_KEY || (req.headers["x-api-key"] as string) || clientApiKey;
+      // Secretos exclusivamente desde variables de entorno del servidor (cero claves en navegador)
+      const activeApiKey = process.env.GEMINI_API_KEY;
 
       if (!activeApiKey) {
         telemetry.fallbackCount += 1;
         return res.status(200).json({
           fallback: true,
           error: "NO_API_KEY",
-          message: "Motor determinístico local de Centavito 2.0 activo (sin costo externo de tokens).",
+          message: "Motor determinístico local de Centavito 4.0 activo (sin costo externo de tokens).",
         });
       }
 

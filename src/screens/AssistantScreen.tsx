@@ -1,809 +1,798 @@
-import React, { useState, useRef, useEffect } from 'react';
-import { 
-  Send, Bot, User, Loader2, AlertCircle, Copy, Check, 
-  Sparkles, Key, ShieldCheck, Database, Calendar, 
-  HelpCircle, RefreshCw, X, ArrowRight, ExternalLink,
-  Layers, Download, ChevronDown, ChevronUp, FileSpreadsheet
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Activity,
+  BarChart3,
+  BookOpen,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Copy,
+  Download,
+  ExternalLink,
+  FileText,
+  Mic,
+  MicOff,
+  Paperclip,
+  Repeat,
+  RotateCcw,
+  Send,
+  ShieldCheck,
+  Sliders,
+  Sparkles,
+  Square,
+  Trash2,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
-import ReactMarkdown from 'react-markdown';
-import { cn } from '../lib/utils';
-import { 
-  BarChart, Bar, XAxis, YAxis, Tooltip as RechartsTooltip, 
-  ResponsiveContainer, PieChart, Pie, Cell 
-} from 'recharts';
-import { CentavitoMode, INSTITUTIONAL_DATA } from '../lib/centavitoEngine';
-import { 
-  executeCentavoAnalysis, 
-  CentavoEvidence, 
-  CentavoDeepLink 
-} from '../lib/centavoSemanticEngine';
-import { institutionalDataService } from '../lib/institutionalDataService';
+import {
+  analyzeUploadedFileSafely,
+  CENTAVITO_TOOL_CATALOG,
+  CentavitoAppContext,
+  CentavitoDetailLevel,
+  CentavitoProtocol9Response,
+  executeCentavitoNavAction,
+  loadCentavitoConfig,
+  RAG_KB_VERSION,
+  runCentavito2Query,
+} from '../lib/centavito2CognitiveEngine';
+import {
+  detectVoiceCapabilities,
+  listSpanishVoices,
+  loadVoiceSettings,
+  repeatLastCentavitoSpeech,
+  saveVoiceSettings,
+  speakCentavitoText,
+  startCentavitoListening,
+  stopCentavitoSpeaking,
+  SttController,
+  VoiceSettings,
+} from '../lib/centavitoVoiceService';
+import { fmtCOPM } from '../lib/cashFlowIntelligenceEngine';
+import { getVafiFinancialTruth } from '../lib/vafiFinancialTruthEngine';
+import { CentavitoAvatar, CentavitoAvatarState } from '../components/centavito/CentavitoAvatar';
+import { WidgetRenderer } from '../components/centavito/CentavitoGlobalDrawer';
 
-interface ChatMessage {
-  id: string;
-  role: 'user' | 'assistant';
-  content: string;
-  modeUsed?: CentavitoMode;
-  topicTitle?: string;
-  evidence?: CentavoEvidence;
-  deepLinks?: CentavoDeepLink[];
-  suggestedFollowUps?: string[];
-  isError?: boolean;
-}
+/**
+ * MODO INMERSIVO — CENTAVITO AI 4.0 (JARVIS FINANCIAL INTELLIGENCE EDITION)
+ *
+ * Espacio dedicado de conversación financiera, voz femenina latina/colombiana con Lip Sync,
+ * personaje animado original 3D de 9 estados, laboratorios interactivos (Monte Carlo,
+ * sensibilidad R31, backtesting walk-forward, HHI, conciliación Numeral 11) y generación
+ * de borradores de conceptos técnicos — 100% conectado a la Fuente Única de Verdad VAFI
+ * y cero credenciales en el navegador.
+ */
 
-function CustomChart({ content }: { content: string }) {
-  try {
-    const config = JSON.parse(content);
-    if (!config.type || !config.data) return null;
-
-    if (config.type === 'bar') {
-      return (
-        <div className="w-full h-72 mt-4 bg-zinc-900/90 rounded-2xl p-4 border border-white/10 shadow-inner">
-          <p className="text-xs font-mono uppercase tracking-wider text-amber-400 mb-2 font-semibold">
-            Visualización Cuantitativa Institucional (Valores en Millones COP)
-          </p>
-          <ResponsiveContainer width="100%" height="88%">
-            <BarChart data={config.data}>
-              <XAxis dataKey="name" stroke="#a1a1aa" fontSize={11} tickLine={false} axisLine={false} />
-              <YAxis 
-                stroke="#a1a1aa" 
-                fontSize={11} 
-                tickLine={false} 
-                axisLine={false} 
-                tickFormatter={(val) => `$${val >= 1000 ? `${(val / 1000).toFixed(0)}k` : val}M`} 
-              />
-              <RechartsTooltip 
-                cursor={{ fill: 'rgba(255,204,41,0.08)' }}
-                contentStyle={{ 
-                  backgroundColor: '#18181b', 
-                  borderColor: '#27272a', 
-                  borderRadius: '12px', 
-                  color: '#fff', 
-                  fontSize: '12px',
-                  boxShadow: '0 10px 25px -5px rgba(0, 0, 0, 0.5)'
-                }}
-                formatter={(value: any) => [`$ ${(value as number).toLocaleString('es-CO')} Millones`, 'Monto']}
-              />
-              <Bar dataKey="value" fill="#fbbf24" radius={[6, 6, 0, 0]} />
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
-      );
-    }
-    
-    if (config.type === 'pie') {
-      const COLORS = ['#fbbf24', '#38bdf8', '#34d399', '#f472b6', '#a78bfa', '#fb923c', '#818cf8'];
-      return (
-        <div className="w-full h-72 mt-4 bg-zinc-900/90 rounded-2xl p-4 border border-white/10 shadow-inner">
-          <p className="text-xs font-mono uppercase tracking-wider text-sky-400 mb-2 font-semibold">
-            Distribución Porcentual del Portafolio Institucional
-          </p>
-          <ResponsiveContainer width="100%" height="88%">
-            <PieChart>
-              <Pie
-                data={config.data}
-                cx="50%"
-                cy="50%"
-                innerRadius={55}
-                outerRadius={85}
-                paddingAngle={4}
-                dataKey="value"
-              >
-                {config.data.map((_: any, index: number) => (
-                  <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                ))}
-              </Pie>
-              <RechartsTooltip 
-                contentStyle={{ 
-                  backgroundColor: '#18181b', 
-                  borderColor: '#27272a', 
-                  borderRadius: '12px', 
-                  color: '#fff', 
-                  fontSize: '12px' 
-                }}
-                formatter={(value: any) => [`$ ${(value as number).toLocaleString('es-CO')} Millones`, 'Participación']}
-              />
-            </PieChart>
-          </ResponsiveContainer>
-        </div>
-      );
-    }
-  } catch (e) {
-    return <code className="text-red-400 block p-2 bg-red-950/20 rounded font-mono text-xs">{content}</code>;
-  }
-  return null;
-}
-
-const QUICK_PROMPTS = [
+const IMMERSIVE_QUICK_LABS = [
   {
-    label: '🎓 Posgrados y Regla del 40%',
-    prompt: '¿Cuánto ingresó por posgrados, cómo se reparte por facultades y qué representa la regla del 40%?',
-    mode: 'poa_disponible' as CentavitoMode
+    id: 'cierre',
+    title: 'Cierre Fiscal 2026',
+    subtitle: 'Escenario Base + Evolución Mensual',
+    prompt: '¿Cómo cerramos diciembre de 2026 a nivel consolidado?',
   },
   {
-    label: '🗺️ ¿Dónde está el dinero disponible?',
-    prompt: '¿Dónde está el dinero disponible en el POA 2026? Desglosa por recurso, facultad y tipo de gasto.',
-    mode: 'poa_disponible' as CentavitoMode
+    id: 'montecarlo',
+    title: 'Simulación Monte Carlo',
+    subtitle: '1.000 iteraciones · Bandas P10–P90',
+    prompt: 'Ejecuta una simulación Monte Carlo del cierre 2026 con bandas P10 y P90',
   },
   {
-    label: '🔮 Proyección 2027: Gratuidad (R10.5)',
-    prompt: '¿Cómo está proyectada la Política de Gratuidad para 2027 como Recurso 10.5 y las 12-avas de MinHacienda?',
-    mode: 'cierre' as CentavitoMode
+    id: 'r31',
+    title: 'Sensibilidad Posgrados R31',
+    subtitle: 'Regla 40% VAF / 60% Programas',
+    prompt: 'Simula sensibilidad de Posgrados (R31) ante una caída del -15%',
   },
   {
-    label: '💵 Flujo de Caja y Cierre 2026',
-    prompt: '¿Cómo está la situación de liquidez en bancos y el margen de caja proyectado para pagar las primas de fin de año?',
-    mode: 'flujo_caja' as CentavitoMode
+    id: 'stats',
+    title: 'Estadística, HHI & Backtesting',
+    subtitle: 'Walk-forward SMA / SES / Holt',
+    prompt: 'Muéstrame el análisis estadístico, índice HHI y backtesting de ingresos mensuales',
   },
   {
-    label: '⚖️ Docentes de Cátedra y Escalafón',
-    prompt: '¿Cómo funciona el simulador de docentes de cátedra según el Acuerdo 015 de 2009 y qué costos genera?',
-    mode: 'escenario' as CentavitoMode
+    id: 'num11',
+    title: 'Numeral 11 Derecho Petición',
+    subtitle: 'Conciliación Neta 4 Componentes',
+    prompt: '¿Cuál es el resultado neto del Numeral 11 del Derecho de Petición?',
   },
   {
-    label: '🔍 Auditoría y Riesgos de Cierre',
-    prompt: 'Audita la consistencia financiera, techos de gasto SIIF y riesgos de cierre de vigencia 2026.',
-    mode: 'auditoria' as CentavitoMode
-  }
+    id: 'nomina',
+    title: 'Nómina Dic & Brecha 2.1.1',
+    subtitle: 'Parámetro $76.000 M · Sin doble conteo',
+    prompt: '¿Cómo cubre la nómina de diciembre de $76.000 M y la brecha 2.1.1?',
+  },
+  {
+    id: 'normas',
+    title: 'RAG Normativo UPTC',
+    subtitle: 'Acuerdo 007 · Ley 30 Art. 86 · Ley 2307',
+    prompt: '¿Qué establece el Acuerdo 007 y la Ley 30 sobre los recursos 31, 32, 33 y 35?',
+  },
+  {
+    id: 'borrador',
+    title: 'Borrador Concepto Financiero',
+    subtitle: 'Documento descargable marcado borrador',
+    prompt: 'Redacta un borrador de concepto financiero técnico de cierre 2026 y articulación 2027',
+  },
 ];
 
 export function AssistantScreen({ onNavigate }: { onNavigate?: (s: string) => void }) {
-  const [messages, setMessages] = useState<ChatMessage[]>([
-    {
-      id: 'greeting',
-      role: 'assistant',
-      content: `¡Hola! Soy **CENTAVO**, tu **analista financiero institucional virtual** de la **Universidad Pedagógica y Tecnológica de Colombia (UPTC)**.
+  const truth = getVafiFinancialTruth();
+  const baseKpis = truth.cierre2026.escenarios.base.kpis;
+  const cfg = loadCentavitoConfig();
+  const voiceCaps = detectVoiceCapabilities();
 
-Estoy diseñado para convertir todos los datos presupuestales, contractuales, de tesorería y proyecciones en **inteligencia financiera rigurosa, trazable y útil para la toma de decisiones directivas**.
-
-Tengo a la mano la información oficial auditada con corte al **${INSTITUTIONAL_DATA.fechaCorte}**:
-
-* 🗺️ **POA 2026:** **$ 143.637 Millones** disponibles libres de $ 538.165M programados.
-* 🔮 **Proyección 2027 (R10.5):** **$ 52.834M** de Gratuidad girados en **doceavas mensuales ($4.402,9M/mes)** vía MinHacienda.
-* 🎓 **Posgrados (R33):** **$ 45.472M** en ingresos anuales y regla del 40% a nómina central ($18.188M).
-* 👥 **Nómina y Personal:** **$ 301.916M** programados en Unidad 01 ($99.032M disponible para fin de año).
-* 💵 **Flujo de Caja:** **$ 43.370M** en bancos a la fecha y **$ 2.200M** proyectados de margen de cierre en R10.
-* ⚖️ **Docentes de Cátedra:** Simulador paramétrico según el Acuerdo 015 de 2009.
-
-¿Sobre qué recurso, facultad, escenario o concepto directivo deseas consultar hoy?`,
-      modeUsed: 'auto',
-      topicTitle: 'Bienvenida Institucional',
-      suggestedFollowUps: [
-        '¿Cuánto ingresó por posgrados y cómo se aplica la regla del 40%?',
-        '¿Dónde está el dinero disponible en el POA 2026?',
-        '¿Cómo está proyectada la Gratuidad (R10.5) para 2027 en 12-avas?',
-        '¿Cuánto dinero tenemos en caja y bancos para fin de año?'
-      ]
-    }
-  ]);
-
+  const [responses, setResponses] = useState<CentavitoProtocol9Response[]>([]);
   const [input, setInput] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
-  const [selectedMode, setSelectedMode] = useState<CentavitoMode>('auto');
-  const [apiKey, setApiKey] = useState<string>(() => localStorage.getItem('CENTAVITO_GEMINI_API_KEY') || '');
-  const [showSettingsModal, setShowSettingsModal] = useState(false);
+  const [detailLevel, setDetailLevel] = useState<CentavitoDetailLevel>(cfg.detailLevel);
+  const [expandedProtocol, setExpandedProtocol] = useState<Record<string, boolean>>({});
+  const [voiceSettings, setVoiceSettings] = useState<VoiceSettings>(() => loadVoiceSettings());
+  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
+  const [isListening, setIsListening] = useState(false);
+  const [isSpeaking, setIsSpeaking] = useState(false);
+  const [activeTtsProvider, setActiveTtsProvider] = useState<'server_neural' | 'web_speech' | null>(null);
+  const [avatarState, setAvatarState] = useState<CentavitoAvatarState>('idle');
+  const [audioAmplitude, setAudioAmplitude] = useState(0);
+  const [interimText, setInterimText] = useState('');
+  const [statusToast, setStatusToast] = useState<string | null>(null);
+  const [voiceError, setVoiceError] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [r31Shock, setR31Shock] = useState<number>(-15);
 
-  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const sttRef = useRef<SttController | null>(null);
+  const idleTimerRef = useRef<number | null>(null);
 
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  const updateVoice = (patch: Partial<VoiceSettings>) => {
+    setVoiceSettings((prev) => {
+      const next = { ...prev, ...patch };
+      saveVoiceSettings(next);
+      return next;
+    });
+  };
+
+  const resetSleepTimer = () => {
+    if (idleTimerRef.current !== null) window.clearTimeout(idleTimerRef.current);
+    idleTimerRef.current = window.setTimeout(() => {
+      setAvatarState((cur) => (cur === 'speaking' || cur === 'listening' ? cur : 'sleep'));
+    }, 90_000);
   };
 
   useEffect(() => {
-    scrollToBottom();
-  }, [messages, isLoading]);
-
-  // Precarga asíncrona de datos institucionales al montar la pantalla
-  useEffect(() => {
-    institutionalDataService.preloadAll().catch(console.warn);
+    resetSleepTimer();
+    const syncVoices = () => setVoices(listSpanishVoices());
+    syncVoices();
+    if (typeof window !== 'undefined' && window.speechSynthesis) {
+      window.speechSynthesis.onvoiceschanged = syncVoices;
+    }
+    return () => {
+      sttRef.current?.stop();
+      stopCentavitoSpeaking();
+      if (idleTimerRef.current !== null) window.clearTimeout(idleTimerRef.current);
+    };
   }, []);
 
-  const handleCopy = (text: string, id: string) => {
-    navigator.clipboard.writeText(text);
-    setCopiedId(id);
-    setTimeout(() => setCopiedId(null), 2000);
+  const ctx: CentavitoAppContext = {
+    currentScreen: 'assistant',
+    vigencia: '2026',
+    fechaCorte: truth.fechaCorte,
+    userRole: 'DIRECTIVO_VAFI',
   };
 
-  const handleExportMarkdown = () => {
-    let fullMd = `# Informe de Consulta Directiva — CENTAVO (UPTC)\n\n`;
-    fullMd += `**Fecha de Generación:** ${new Date().toLocaleString('es-CO')}\n`;
-    fullMd += `**Plataforma:** VAFI — Universidad Pedagógica y Tecnológica de Colombia\n\n---\n\n`;
-
-    for (const msg of messages) {
-      if (msg.role === 'user') {
-        fullMd += `### 👤 Consulta del Usuario:\n> ${msg.content}\n\n`;
-      } else {
-        fullMd += `### 🤖 Dictamen de CENTAVO [${msg.topicTitle || 'Análisis Institucional'}]:\n`;
-        fullMd += `${msg.content}\n\n`;
-        if (msg.evidence) {
-          fullMd += `**Trazabilidad Probatoria:**\n`;
-          fullMd += `- Vigencia: ${msg.evidence.vigencia}\n`;
-          fullMd += `- Fecha de Corte: ${msg.evidence.fechaCorte}\n`;
-          if (msg.evidence.recurso) fullMd += `- Recurso: ${msg.evidence.recurso}\n`;
-          if (msg.evidence.unidad) fullMd += `- Unidad: ${msg.evidence.unidad}\n`;
-          fullMd += `- Fuente Oficial: ${msg.evidence.fuente}\n`;
-          fullMd += `- Criterio de Cálculo: ${msg.evidence.criterioCalculo}\n\n`;
-        }
-        fullMd += `---\n\n`;
-      }
+  const triggerSpeech = (text: string, postMood: CentavitoAvatarState) => {
+    if (!cfg.enableVoice || voiceSettings.muted || voiceSettings.textOnlyMode) {
+      setAvatarState(postMood);
+      return;
     }
-
-    const blob = new Blob([fullMd], { type: 'text/markdown;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.setAttribute('download', `Informe_CENTAVO_UPTC_${Date.now()}.md`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    speakCentavitoText(text, voiceSettings, {
+      onStart: (prov) => {
+        setIsSpeaking(true);
+        setActiveTtsProvider(prov);
+        setAvatarState('speaking');
+      },
+      onAmplitude: (amp) => setAudioAmplitude(amp),
+      onEnd: () => {
+        setIsSpeaking(false);
+        setAudioAmplitude(0);
+        setAvatarState(postMood);
+        resetSleepTimer();
+        if (voiceSettings.continuousMode && voiceCaps.sttSupported) {
+          setTimeout(() => handleToggleMic(true), 350);
+        }
+      },
+      onError: (msg) => setVoiceError(msg),
+    });
   };
 
-  const handleSaveApiKey = (key: string) => {
-    setApiKey(key);
-    localStorage.setItem('CENTAVITO_GEMINI_API_KEY', key.trim());
-    setShowSettingsModal(false);
-  };
-
-  const executeQuery = async (queryText: string, forcedMode?: CentavitoMode) => {
-    if (!queryText.trim() || isLoading) return;
-
-    const currentMode = forcedMode || selectedMode;
-
-    const userMessage: ChatMessage = {
-      id: Date.now().toString(),
-      role: 'user',
-      content: queryText.trim()
-    };
-
-    const currentMessages = [...messages, userMessage];
-    setMessages(currentMessages);
+  const handleSubmit = (qText: string, fromVoice = false) => {
+    const trimmed = qText.trim();
+    if (!trimmed) return;
+    resetSleepTimer();
+    setAvatarState('analyzing');
+    const ans = runCentavito2Query(trimmed, ctx, { fromVoice, detailLevel });
+    setResponses((prev) => [ans, ...prev]);
     setInput('');
-    setIsLoading(true);
+    setInterimText('');
+    const mood: CentavitoAvatarState = ans.blockedBySecurity
+      ? 'error'
+      : ans.suggestedAvatarState || 'positive';
+    triggerSpeech(ans.speechSummary, mood);
+  };
 
+  const handleToggleMic = (forceStart = false) => {
+    resetSleepTimer();
+    if (isListening && !forceStart) {
+      sttRef.current?.stop();
+      setIsListening(false);
+      setAudioAmplitude(0);
+      setAvatarState('idle');
+      return;
+    }
+    setVoiceError(null);
+    setInterimText('');
+    setIsListening(true);
+    setAvatarState('listening');
+    sttRef.current = startCentavitoListening(voiceSettings.lang, {
+      onInterim: (t) => setInterimText(t),
+      onMicLevel: (lvl) => setAudioAmplitude(lvl),
+      onFinal: (t) => {
+        setIsListening(false);
+        setAudioAmplitude(0);
+        setAvatarState('understanding');
+        handleSubmit(t, true);
+      },
+      onError: (msg) => {
+        setVoiceError(msg);
+        setIsListening(false);
+        setAudioAmplitude(0);
+        setAvatarState('error');
+      },
+      onEnd: () => {
+        setIsListening(false);
+        setAudioAmplitude(0);
+      },
+    });
+  };
+
+  const handleFileUpload = async (file: File) => {
+    resetSleepTimer();
+    setAvatarState('analyzing');
+    const ans = await analyzeUploadedFileSafely(file);
+    setResponses((prev) => [ans, ...prev]);
+    setAvatarState(ans.blockedBySecurity ? 'error' : 'positive');
+  };
+
+  const handleCopy = async (r: CentavitoProtocol9Response) => {
+    const plain = [
+      `Consulta: ${r.question}`,
+      `Respuesta Ejecutiva: ${r.respuestaEjecutiva.replace(/\*\*/g, '')}`,
+      `Fecha de corte: ${r.fechaCorte}`,
+      `Fuente: ${r.fuenteInformacion}`,
+      `Análisis técnico: ${r.analisisTecnico}`,
+      `Riesgos: ${r.riesgosIdentificados.join(' | ')}`,
+      `Recomendaciones: ${r.recomendaciones.join(' | ')}`,
+    ].join('\n\n');
     try {
-      // 1. Obtener análisis del motor semántico institucional
-      const semanticResult = await executeCentavoAnalysis(userMessage.content, currentMode);
-
-      // 2. Intentar llamar al endpoint de servidor /api/chat si Gemini está configurado
-      let usedServerText: string | null = null;
-      if (apiKey) {
-        try {
-          const history = currentMessages
-            .filter(m => m.id !== 'greeting')
-            .map(m => ({ role: m.role, content: m.content }));
-
-          const response = await fetch('/api/chat', {
-            method: 'POST',
-            headers: { 
-              'Content-Type': 'application/json',
-              'x-api-key': apiKey
-            },
-            body: JSON.stringify({ 
-              prompt: userMessage.content, 
-              history: history.slice(0, -1),
-              apiKey: apiKey,
-              mode: currentMode
-            }),
-          });
-
-          if (response.ok) {
-            const data = await response.json();
-            if (data.text && !data.fallback) {
-              usedServerText = data.text;
-            }
-          }
-        } catch (serverErr) {
-          console.warn("Fallo en servidor Gemini, aplicando motor semántico institucional local:", serverErr);
-        }
-      }
-
-      // Si el servidor respondió con Gemini, usamos su texto pero enriquecemos con evidencia y deepLinks
-      let finalContent = usedServerText || `${semanticResult.directAnswer}\n\n${semanticResult.detailedAnalysis}`;
-      if (semanticResult.chartJson && !finalContent.includes('```json-chart')) {
-        finalContent += `\n\n\`\`\`json-chart\n${semanticResult.chartJson}\n\`\`\``;
-      }
-
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: (Date.now() + 1).toString(),
-          role: 'assistant',
-          content: finalContent,
-          modeUsed: semanticResult.modeUsed,
-          topicTitle: semanticResult.topicTitle,
-          evidence: semanticResult.evidence,
-          deepLinks: semanticResult.deepLinks,
-          suggestedFollowUps: semanticResult.suggestedFollowUps
-        }
-      ]);
-    } catch (error: any) {
-      console.error("Error en consulta de CENTAVO:", error);
-      // Fallback de emergencia
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: (Date.now() + 1).toString(),
-          role: 'assistant',
-          content: `⚠️ Se produjo un inconveniente al procesar la consulta. Sin embargo, la base consolidada del **POA 2026** cuenta con **$ 143.637 Millones** disponibles libres y el saldo en bancos es de **$ 43.370 Millones**. Puedes reformular tu consulta o elegir una de las opciones sugeridas.`,
-          modeUsed: currentMode,
-          topicTitle: 'Aviso Institucional',
-          isError: true,
-          suggestedFollowUps: [
-            '¿Cuánto ingresó por posgrados?',
-            '¿Dónde está el dinero disponible en el POA?',
-            '¿Cómo está la proyección 2027 de Gratuidad en 12-avas?'
-          ]
-        }
-      ]);
-    } finally {
-      setIsLoading(false);
+      await navigator.clipboard.writeText(plain);
+      setCopiedId(r.id);
+      setTimeout(() => setCopiedId(null), 2000);
+    } catch {
+      setStatusToast('No fue posible copiar al portapapeles.');
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    executeQuery(input);
+  const handleExportSessionMd = () => {
+    if (responses.length === 0) {
+      setStatusToast('Realice al menos una consulta para exportar la sesión.');
+      return;
+    }
+    const md = [
+      `# Sesión de Inteligencia Financiera — CENTAVITO AI 4.0 (UPTC VAFI)`,
+      `- **Fecha de generación:** ${new Date().toLocaleString('es-CO')}`,
+      `- **Fecha de corte de datos:** ${truth.fechaCorte}`,
+      `- **Base RAG:** ${RAG_KB_VERSION} · **Herramientas disponibles:** ${CENTAVITO_TOOL_CATALOG.length}`,
+      ``,
+      ...responses.flatMap((r, i) => [
+        `## ${i + 1}. ${r.question}`,
+        `- **Ruta:** ${r.modelRoute} (${r.latencyMs} ms) · **Herramientas:** ${r.toolsExecuted.join(', ')}`,
+        ``,
+        r.respuestaEjecutiva,
+        ``,
+        `**Análisis técnico:** ${r.analisisTecnico}`,
+        `**Riesgos:** ${r.riesgosIdentificados.join('; ')}`,
+        `**Recomendaciones:** ${r.recomendaciones.join('; ')}`,
+        `**Supuestos y limitaciones:** ${r.supuestosYLimitaciones}`,
+        ``,
+        `---`,
+      ]),
+    ].join('\n');
+
+    const blob = new Blob(['\uFEFF' + md], { type: 'text/markdown;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `Centavito4_Sesion_UPTC_${Date.now()}.md`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setStatusToast('Sesión exportada en Markdown (.md).');
   };
 
-  const handleModeClick = (modeId: CentavitoMode) => {
-    if (selectedMode === modeId) {
-      setSelectedMode('auto');
-    } else {
-      setSelectedMode(modeId);
-    }
-  };
+  const latestTrace = responses[0]?.executionTrace || [];
 
   return (
-    <div className="flex flex-col h-[calc(100vh-6rem)] max-w-6xl mx-auto bg-zinc-950/70 backdrop-blur-xl border border-white/10 rounded-[32px] overflow-hidden shadow-2xl">
-      
-      {/* Header Institucional Directivo de CENTAVO */}
-      <div className="bg-gradient-to-r from-zinc-900/95 via-zinc-900/80 to-zinc-950 border-b border-white/10 p-5 px-6 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-        <div className="flex items-center gap-4">
-          <div className="relative p-3 bg-gradient-to-br from-amber-400 to-amber-600 text-black rounded-2xl shadow-lg shadow-amber-500/20">
-            <Bot size={30} className="stroke-[2.2]" />
-            <span className="absolute -bottom-1 -right-1 flex h-3.5 w-3.5">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-              <span className="relative inline-flex rounded-full h-3.5 w-3.5 bg-emerald-500 border-2 border-zinc-900"></span>
+    <div className="space-y-5 max-w-[1600px] mx-auto">
+      {/* Banner superior institucional */}
+      <div className="glass-card p-4 sm:p-5 border border-[#ffcc29]/35 flex flex-wrap items-center justify-between gap-4">
+        <div className="space-y-1">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="px-2 py-0.5 rounded-full bg-[#ffcc29]/20 text-[#ffcc29] border border-[#ffcc29]/40 text-[10px] font-mono font-bold">
+              MODO INMERSIVO · CENTAVITO AI 4.0
+            </span>
+            <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[10px] font-mono">
+              {CENTAVITO_TOOL_CATALOG.length} Herramientas Determinísticas · {RAG_KB_VERSION}
             </span>
           </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h2 className="text-xl font-bold text-white tracking-tight">CENTAVO</h2>
-              <span className="text-[10px] font-mono uppercase bg-amber-400/20 text-amber-300 border border-amber-400/30 px-2.5 py-0.5 rounded-md font-bold tracking-wide">
-                Analista Financiero Institucional Virtual
-              </span>
-            </div>
-            <p className="text-xs text-zinc-400 font-mono tracking-wide mt-0.5">
-              UPTC • Vicerrectoría Administrativa y Financiera (VAFI)
-            </p>
-          </div>
+          <h1 className="text-xl sm:text-2xl font-extrabold text-on-surface tracking-tight">
+            Centavito — Copiloto de Inteligencia Financiera Institucional (UPTC)
+          </h1>
+          <p className="text-xs text-on-surface-variant">
+            Fuente Única de Verdad ({truth.fechaCorte}, excl. UNISALUD) · Secretos exclusivamente en servidor · Voz femenina colombiana + Lip Sync en tiempo real.
+          </p>
         </div>
 
-        {/* Badges de Estado, Exportación y Conectividad */}
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1.5 bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 px-3 py-1.5 rounded-full text-xs font-mono">
-            <Database size={13} />
-            <span>POA $538M (Disp: $143M)</span>
-          </div>
-
-          <div className="flex items-center gap-1.5 bg-purple-500/10 border border-purple-500/30 text-purple-300 px-3 py-1.5 rounded-full text-xs font-mono">
-            <Calendar size={13} />
-            <span>2027 R10.5 (12-avas MinHacienda)</span>
-          </div>
-
-          <div className="flex items-center gap-1.5 bg-amber-500/10 border border-amber-500/30 text-amber-400 px-3 py-1.5 rounded-full text-xs font-mono">
-            <ShieldCheck size={13} />
-            <span>Reglas SIIF & 40% VAF</span>
-          </div>
-
-          <button
-            onClick={handleExportMarkdown}
-            className="flex items-center gap-1.5 bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-300 hover:text-white px-3 py-1.5 rounded-full text-xs font-mono transition-colors cursor-pointer"
-            title="Exportar conversación en Markdown"
+          <select
+            aria-label="Nivel de detalle de explicación"
+            value={detailLevel}
+            onChange={(e) => setDetailLevel(e.target.value as CentavitoDetailLevel)}
+            className="bg-surface-container border border-outline-variant rounded-xl px-3 py-2 text-xs text-on-surface"
           >
-            <Download size={13} className="text-amber-400" />
-            <span className="hidden sm:inline">Exportar Informe</span>
-          </button>
-
+            <option value="ejecutivo">Detalle: Ejecutivo</option>
+            <option value="estandar">Detalle: Estándar</option>
+            <option value="exhaustivo">Detalle: Exhaustivo</option>
+          </select>
           <button
-            onClick={() => setShowSettingsModal(true)}
-            className="flex items-center gap-1.5 bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-300 hover:text-white px-3 py-1.5 rounded-full text-xs font-mono transition-colors cursor-pointer"
-            title="Configurar llave de Gemini API"
+            type="button"
+            onClick={handleExportSessionMd}
+            className="px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-xs font-semibold text-on-surface border border-outline-variant inline-flex items-center gap-1.5 cursor-pointer"
           >
-            <Key size={13} className={apiKey ? "text-amber-400" : "text-zinc-400"} />
-            <span>{apiKey ? "Gemini Conectado" : "Motor Semántico Activo"}</span>
+            <Download size={14} /> Exportar Sesión
           </button>
+          {onNavigate && (
+            <button
+              type="button"
+              onClick={() => onNavigate('settings')}
+              className="px-3 py-2 rounded-xl bg-[#ffcc29]/15 hover:bg-[#ffcc29]/25 text-xs font-bold text-[#ffcc29] border border-[#ffcc29]/35 inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Sliders size={14} /> Panel Admin IA
+            </button>
+          )}
         </div>
       </div>
 
-      {/* Barra de Modos de Operación Directiva */}
-      <div className="bg-zinc-900/60 border-b border-white/5 px-6 py-2.5 flex items-center gap-2 overflow-x-auto scrollbar-none text-xs">
-        <span className="text-zinc-500 font-mono uppercase tracking-wider text-[11px] mr-1 flex items-center gap-1">
-          <Sparkles size={12} className="text-amber-400" />
-          Enfoque:
-        </span>
-        {[
-          { id: 'auto', label: '🤖 Auto (Recomendado)' },
-          { id: 'auditoria', label: '🔍 Auditoría & Riesgos' },
-          { id: 'escenario', label: '🔄 Simulación ($5.000M)' },
-          { id: 'flujo_caja', label: '💵 Flujo de Caja' },
-          { id: 'cierre', label: '🎯 Cierre & 2027' },
-          { id: 'consejo_superior', label: '🏛️ Consejo Superior' },
-          { id: 'vafi', label: '💼 Concepto VAFI' },
-          { id: 'poa_disponible', label: '🗺️ POA Disponible' }
-        ].map(m => (
-          <button
-            key={m.id}
-            onClick={() => handleModeClick(m.id as CentavitoMode)}
-            className={cn(
-              "px-3 py-1 rounded-full font-medium transition-all whitespace-nowrap cursor-pointer border",
-              selectedMode === m.id
-                ? "bg-amber-400 text-black border-amber-400 font-semibold shadow-sm"
-                : "bg-white/5 hover:bg-white/10 text-zinc-400 hover:text-zinc-200 border-white/5"
-            )}
-          >
-            {m.label}
-          </button>
-        ))}
-      </div>
+      {statusToast && (
+        <div className="px-4 py-2 rounded-xl bg-sky-500/15 border border-sky-500/35 text-xs text-sky-200 flex items-center justify-between">
+          <span>{statusToast}</span>
+          <button type="button" onClick={() => setStatusToast(null)} className="text-sky-300 font-bold cursor-pointer">×</button>
+        </div>
+      )}
 
-      {/* Historial de Mensajes */}
-      <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6 scrollbar-thin scrollbar-thumb-white/10">
-        
-        {/* Pills de Consultas Frecuentes / Rápidas */}
-        {messages.length === 1 && (
-          <div className="bg-zinc-900/40 border border-white/5 rounded-2xl p-4 mb-4">
-            <p className="text-xs font-mono uppercase tracking-wider text-zinc-400 mb-3 font-semibold flex items-center gap-2">
-              <HelpCircle size={14} className="text-amber-400" />
-              Consultas Estratégicas en Lenguaje Natural:
-            </p>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
-              {QUICK_PROMPTS.map((qp, idx) => (
-                <button
-                  key={idx}
-                  onClick={() => executeQuery(qp.prompt, qp.mode)}
-                  className="text-left bg-zinc-900/90 hover:bg-amber-400/10 hover:border-amber-400/30 border border-white/5 p-3 rounded-xl transition-all group cursor-pointer"
-                >
-                  <p className="text-xs font-semibold text-zinc-200 group-hover:text-amber-300 transition-colors">
-                    {qp.label}
-                  </p>
-                  <p className="text-[11px] text-zinc-400 line-clamp-2 mt-1">
-                    {qp.prompt}
-                  </p>
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
+      {voiceError && (
+        <div className="px-4 py-2 rounded-xl bg-amber-500/15 border border-amber-500/35 text-xs text-amber-200 flex items-center justify-between">
+          <span>{voiceError}</span>
+          <button type="button" onClick={() => setVoiceError(null)} className="text-amber-300 font-bold cursor-pointer">×</button>
+        </div>
+      )}
 
-        {messages.map((msg) => (
-          <div 
-            key={msg.id} 
-            className={cn(
-              "flex flex-col sm:max-w-[85%]",
-              msg.role === 'user' ? "ml-auto" : "mr-auto"
-            )}
-          >
-            <div className={cn(
-              "flex items-start gap-3",
-              msg.role === 'user' ? "flex-row-reverse" : "flex-row"
-            )}>
-              {/* Avatar */}
-              <div className={cn(
-                "flex-shrink-0 w-8 h-8 rounded-xl flex items-center justify-center border mt-1 shadow-md",
-                msg.role === 'user' 
-                  ? "bg-amber-400 text-black border-amber-300" 
-                  : msg.isError 
-                    ? "bg-red-500/20 text-red-400 border-red-500/50" 
-                    : "bg-gradient-to-br from-zinc-800 to-zinc-900 text-amber-400 border-amber-400/30"
-              )}>
-                {msg.role === 'user' ? <User size={16} /> : msg.isError ? <AlertCircle size={16}/> : <Bot size={16} />}
+      {/* Grid principal: Escenario Avatar + Controles Vocales (izq) | Conversación + Widgets (der) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        {/* Columna Izquierda: Personaje 3D + Estudio de Voz + Simulador R31 rápido */}
+        <div className="lg:col-span-4 space-y-4">
+          <div className="glass-card p-5 border border-[#ffcc29]/30 flex flex-col items-center text-center space-y-4">
+            <CentavitoAvatar
+              state={avatarState}
+              audioAmplitude={audioAmplitude}
+              size="immersive"
+              animationLevel={cfg.avatarAnimationLevel}
+              showStateLabel
+            />
+
+            {/* Indicador visual de señal de audio en vivo */}
+            <div className="w-full max-w-[240px] space-y-1">
+              <div className="h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
+                <div
+                  className="h-full bg-gradient-to-r from-[#ffcc29] via-emerald-400 to-sky-400 transition-all duration-75"
+                  style={{ width: `${Math.round(Math.max(4, audioAmplitude * 100))}%` }}
+                />
               </div>
+              <div className="flex justify-between text-[10px] font-mono text-on-surface-variant">
+                <span>{activeTtsProvider === 'server_neural' ? 'TTS Neuronal' : 'Voz Femenina es-CO'}</span>
+                <span>{isSpeaking ? 'Lip Sync activo' : isListening ? 'Micrófono activo' : 'Micrófono apagado'}</span>
+              </div>
+            </div>
 
-              {/* Contenido del Mensaje */}
-              <div 
-                className={cn(
-                  "p-5 rounded-2xl shadow-xl relative w-full",
-                  msg.role === 'user' 
-                    ? "bg-amber-400 text-zinc-950 font-medium rounded-tr-sm" 
-                    : "bg-zinc-900/80 text-zinc-100 border border-white/10 rounded-tl-sm backdrop-blur-md"
-                )}
+            {/* Controles reales de conversación por voz */}
+            <div className="flex flex-wrap items-center justify-center gap-2 w-full">
+              <button
+                type="button"
+                onClick={() => handleToggleMic()}
+                disabled={!voiceCaps.sttSupported || voiceSettings.textOnlyMode}
+                className={`px-3.5 py-2 rounded-xl font-bold text-xs inline-flex items-center gap-1.5 border cursor-pointer transition-all ${
+                  isListening
+                    ? 'bg-emerald-500 text-black border-emerald-300'
+                    : 'bg-[#ffcc29] hover:bg-amber-400 text-black border-amber-300 disabled:opacity-40'
+                }`}
               >
-                {/* Cabecera del Análisis de CENTAVO */}
-                {msg.role === 'assistant' && (
-                  <div className="flex items-center justify-between pb-3 mb-3 border-b border-white/10 text-xs font-mono">
-                    <div className="flex items-center gap-2">
-                      <span className="px-2.5 py-0.5 rounded bg-amber-400/10 text-amber-300 border border-amber-400/20 text-[11px] uppercase font-bold">
-                        {msg.topicTitle ? `📌 ${msg.topicTitle.toUpperCase()}` : 'DICTAMEN INSTITUCIONAL'}
-                      </span>
-                      <span className="text-zinc-500 text-[10px] hidden sm:inline">
-                        UPTC • Cifras Verificadas
-                      </span>
-                    </div>
+                {isListening ? <MicOff size={14} /> : <Mic size={14} />}
+                {isListening ? 'Detener Escucha' : 'Hablar con Centavito'}
+              </button>
 
-                    <button
-                      onClick={() => handleCopy(msg.content, msg.id)}
-                      className="flex items-center gap-1 text-zinc-400 hover:text-amber-300 transition-colors cursor-pointer px-2 py-1 rounded hover:bg-white/5"
-                      title="Copiar texto para informe directivo"
-                    >
-                      {copiedId === msg.id ? (
-                        <>
-                          <Check size={13} className="text-emerald-400" />
-                          <span className="text-[10px] text-emerald-400 font-semibold">Copiado</span>
-                        </>
-                      ) : (
-                        <>
-                          <Copy size={13} />
-                          <span className="text-[10px]">Copiar</span>
-                        </>
-                      )}
-                    </button>
-                  </div>
-                )}
+              {isSpeaking && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    stopCentavitoSpeaking();
+                    setIsSpeaking(false);
+                    setAudioAmplitude(0);
+                    setAvatarState('idle');
+                  }}
+                  className="px-3 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 border border-rose-500/40 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Square size={12} /> Interrumpir
+                </button>
+              )}
 
-                {msg.role === 'user' ? (
-                  <p className="text-[15px] leading-relaxed whitespace-pre-wrap">{msg.content}</p>
-                ) : (
-                  <div className={cn(
-                    "markdown-body text-[14px] leading-relaxed text-zinc-200 space-y-3 prose-invert max-w-none w-full",
-                    msg.isError && "text-red-300"
-                  )}>
-                    <ReactMarkdown
-                      components={{
-                        code(props) {
-                          const { children, className, node, ...rest } = props;
-                          const match = /language-(\w+(?:-\w+)*)/.exec(className || '');
-                          if (match && match[1] === 'json-chart') {
-                            return <CustomChart content={String(children).replace(/\n$/, '')} />;
-                          }
-                          return <code {...rest} className={cn("bg-zinc-800 text-amber-300 px-1.5 py-0.5 rounded font-mono text-xs", className)}>{children}</code>;
-                        },
-                        table(props) {
-                          return (
-                            <div className="overflow-x-auto my-4 rounded-xl border border-white/10">
-                              <table className="w-full text-left text-xs border-collapse bg-zinc-900/60" {...props} />
-                            </div>
-                          );
-                        },
-                        th(props) {
-                          return <th className="bg-zinc-800/80 text-amber-300 font-semibold p-2.5 border-b border-white/10 font-mono" {...props} />;
-                        },
-                        td(props) {
-                          return <td className="p-2.5 border-b border-white/5 font-sans" {...props} />;
-                        },
-                        blockquote(props) {
-                          return (
-                            <blockquote 
-                              className="border-l-4 border-amber-400 bg-amber-500/10 p-3 rounded-r-xl my-3 text-amber-200 font-medium"
-                              {...props} 
-                            />
-                          );
-                        },
-                        h2(props) {
-                          return <h2 className="text-base font-bold text-amber-300 mt-4 mb-2 pb-1 border-b border-amber-500/20 tracking-tight" {...props} />;
-                        },
-                        h3(props) {
-                          return <h3 className="text-sm font-semibold text-zinc-100 mt-3 mb-1" {...props} />;
-                        }
-                      }}
-                    >
-                      {msg.content}
-                    </ReactMarkdown>
-                  </div>
-                )}
+              <button
+                type="button"
+                onClick={() => {
+                  stopCentavitoSpeaking();
+                  setIsSpeaking(false);
+                  updateVoice({ muted: !voiceSettings.muted });
+                }}
+                aria-label="Silenciar o activar voz"
+                className="p-2 rounded-xl bg-white/5 hover:bg-white/10 border border-outline-variant text-on-surface cursor-pointer"
+              >
+                {voiceSettings.muted ? <VolumeX size={15} className="text-rose-400" /> : <Volume2 size={15} className="text-sky-300" />}
+              </button>
 
-                {/* Tarjeta de Trazabilidad y Evidencia Oficial (Obligatoria para CENTAVO) */}
-                {msg.role === 'assistant' && msg.evidence && (
-                  <details className="mt-4 bg-zinc-950/60 border border-white/10 rounded-xl p-3 text-xs group transition-all">
-                    <summary className="font-mono uppercase font-semibold text-amber-300 cursor-pointer flex items-center justify-between select-none">
-                      <span className="flex items-center gap-1.5">
-                        <ShieldCheck size={14} className="text-emerald-400" />
-                        Trazabilidad Probatoria y Evidencia Institucional
-                      </span>
-                      <span className="text-[10px] text-zinc-500 font-normal group-open:rotate-180 transition-transform">▼</span>
-                    </summary>
-                    <div className="mt-3 pt-3 border-t border-white/5 grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-[11px] font-mono">
-                      <div>
-                        <span className="text-zinc-500 block">Vigencia:</span>
-                        <span className="text-zinc-200 font-semibold">{msg.evidence.vigencia}</span>
-                      </div>
-                      <div>
-                        <span className="text-zinc-500 block">Fecha de Corte:</span>
-                        <span className="text-zinc-200 font-semibold">{msg.evidence.fechaCorte}</span>
-                      </div>
-                      {msg.evidence.recurso && (
-                        <div>
-                          <span className="text-zinc-500 block">Recurso Presupuestal:</span>
-                          <span className="text-amber-300 font-semibold">{msg.evidence.recurso}</span>
-                        </div>
-                      )}
-                      {msg.evidence.unidad && (
-                        <div>
-                          <span className="text-zinc-500 block">Unidad Ejecutora:</span>
-                          <span className="text-sky-300 font-semibold">{msg.evidence.unidad}</span>
-                        </div>
-                      )}
-                      <div className="sm:col-span-2">
-                        <span className="text-zinc-500 block">Fuente Oficial:</span>
-                        <span className="text-emerald-300">{msg.evidence.fuente}</span>
-                      </div>
-                      <div className="sm:col-span-2">
-                        <span className="text-zinc-500 block">Criterio de Cálculo / Fundamento:</span>
-                        <span className="text-zinc-300 leading-relaxed">{msg.evidence.criterioCalculo}</span>
-                      </div>
-                      <div className="sm:col-span-2 pt-1 flex items-center gap-1.5 text-[10px] text-emerald-400">
-                        <Check size={12} />
-                        <span>Estado: Consistencia Matemática Verificada al 100%</span>
-                      </div>
-                    </div>
-                  </details>
-                )}
+              <button
+                type="button"
+                onClick={() =>
+                  repeatLastCentavitoSpeech(voiceSettings, {
+                    onStart: (prov) => {
+                      setIsSpeaking(true);
+                      setActiveTtsProvider(prov);
+                      setAvatarState('speaking');
+                    },
+                    onAmplitude: (amp) => setAudioAmplitude(amp),
+                    onEnd: () => {
+                      setIsSpeaking(false);
+                      setAudioAmplitude(0);
+                      setAvatarState('idle');
+                    },
+                  })
+                }
+                title="Repetir última respuesta"
+                aria-label="Repetir última respuesta hablada"
+                className="p-2 rounded-xl bg-white/5 hover:bg-white/10 border border-outline-variant text-on-surface cursor-pointer"
+              >
+                <Repeat size={15} />
+              </button>
+            </div>
 
-                {/* Enlaces de Navegación Contextual (Deep Links) */}
-                {msg.role === 'assistant' && msg.deepLinks && msg.deepLinks.length > 0 && onNavigate && (
-                  <div className="mt-4 pt-3 border-t border-white/10">
-                    <p className="text-[11px] font-mono uppercase tracking-wider text-sky-400 mb-2 flex items-center gap-1.5 font-semibold">
-                      <Layers size={13} className="text-sky-400" />
-                      Módulos Relacionados en el Aplicativo:
-                    </p>
-                    <div className="flex flex-wrap gap-2">
-                      {msg.deepLinks.map((link, idx) => (
-                        <button
-                          key={idx}
-                          onClick={() => onNavigate(link.screen)}
-                          className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-500/10 hover:bg-sky-500/20 text-sky-300 hover:text-sky-200 border border-sky-500/30 text-xs font-medium transition-all cursor-pointer group"
-                          title={link.description}
-                        >
-                          <span>{link.label}</span>
-                          <ExternalLink size={11} className="opacity-60 group-hover:scale-110 transition-transform" />
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {/* Preguntas Sugeridas de Profundización */}
-                {msg.role === 'assistant' && msg.suggestedFollowUps && msg.suggestedFollowUps.length > 0 && (
-                  <div className="mt-4 pt-3 border-t border-white/10">
-                    <p className="text-[11px] font-mono uppercase tracking-wider text-amber-300/90 mb-2.5 flex items-center gap-1.5 font-semibold">
-                      <Sparkles size={12} className="text-amber-400" />
-                      ¿Deseas información adicional sobre este análisis?
-                    </p>
-                    <div className="flex flex-wrap gap-2">
-                      {msg.suggestedFollowUps.map((opt, i) => (
-                        <button
-                          key={i}
-                          onClick={() => executeQuery(opt)}
-                          className="text-xs font-medium bg-amber-400/10 hover:bg-amber-400/20 text-amber-200 hover:text-amber-100 border border-amber-400/30 px-3 py-1.5 rounded-xl transition-all cursor-pointer flex items-center gap-1.5 active:scale-95 shadow-sm"
-                        >
-                          <span>{opt}</span>
-                          <ArrowRight size={12} className="opacity-70 text-amber-400" />
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
+            {/* Ajustes rápidos de voz */}
+            <div className="w-full pt-3 border-t border-outline-variant space-y-2 text-left text-[11px]">
+              <div className="grid grid-cols-2 gap-2">
+                <label className="block">
+                  <span className="text-on-surface-variant text-[10px]">Velocidad</span>
+                  <select
+                    value={voiceSettings.rate}
+                    onChange={(e) => updateVoice({ rate: Number(e.target.value) })}
+                    className="mt-0.5 w-full bg-surface-container border border-outline-variant rounded-lg px-2 py-1 text-xs text-on-surface"
+                  >
+                    <option value={0.85}>0.85x Pausada</option>
+                    <option value={1.0}>1.0x Natural</option>
+                    <option value={1.05}>1.05x Fluida</option>
+                    <option value={1.15}>1.15x Ágil</option>
+                    <option value={1.3}>1.3x Rápida</option>
+                  </select>
+                </label>
+                <label className="block">
+                  <span className="text-on-surface-variant text-[10px]">Modo continuo</span>
+                  <button
+                    type="button"
+                    onClick={() => updateVoice({ continuousMode: !voiceSettings.continuousMode })}
+                    className={`mt-0.5 w-full px-2 py-1 rounded-lg border text-xs font-semibold cursor-pointer ${
+                      voiceSettings.continuousMode
+                        ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                        : 'bg-surface-container text-on-surface-variant border-outline-variant'
+                    }`}
+                  >
+                    {voiceSettings.continuousMode ? 'Activo (Opt-in)' : 'Desactivado'}
+                  </button>
+                </label>
               </div>
+              {voices.length > 0 && (
+                <label className="block">
+                  <span className="text-on-surface-variant text-[10px]">Voz española del dispositivo (respaldo)</span>
+                  <select
+                    value={voiceSettings.voiceURI}
+                    onChange={(e) => updateVoice({ voiceURI: e.target.value })}
+                    className="mt-0.5 w-full bg-surface-container border border-outline-variant rounded-lg px-2 py-1 text-xs text-on-surface"
+                  >
+                    <option value="">Automática (Femenina Colombia / LatAm)</option>
+                    {voices.map((v) => (
+                      <option key={v.voiceURI} value={v.voiceURI}>{v.name} ({v.lang})</option>
+                    ))}
+                  </select>
+                </label>
+              )}
             </div>
-
           </div>
-        ))}
 
-        {isLoading && (
-          <div className="flex items-center gap-3 text-zinc-400 mr-auto p-4 bg-zinc-900/60 rounded-2xl border border-white/5 animate-pulse">
-            <Loader2 size={18} className="animate-spin text-amber-400" />
-            <p className="text-xs font-mono">
-              CENTAVO está consultando y cruzando bases institucionales...
-            </p>
-          </div>
-        )}
-
-        <div ref={messagesEndRef} />
-      </div>
-
-      {/* Input de Consulta */}
-      <div className="bg-zinc-900/90 border-t border-white/10 p-4 px-6">
-        <form onSubmit={handleSubmit} className="flex gap-2.5 items-center">
-          <div className="relative flex-1">
-            <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-zinc-400">
-              <Bot size={18} className="text-amber-400" />
+          {/* Mini-simulador interactivo de Sensibilidad R31 Posgrados */}
+          <div className="glass-card p-4 border border-outline-variant space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="text-xs font-bold text-on-surface flex items-center gap-1.5">
+                <BarChart3 size={14} className="text-[#ffcc29]" /> Simulador Rápido Posgrados (R31)
+              </h2>
+              <span className="text-xs font-mono font-bold text-[#ffcc29]">{r31Shock > 0 ? `+${r31Shock}%` : `${r31Shock}%`}</span>
             </div>
+            <input
+              type="range"
+              aria-label="Porcentaje de choque de recaudo en Posgrados R31"
+              min={-30}
+              max={25}
+              step={5}
+              value={r31Shock}
+              onChange={(e) => setR31Shock(Number(e.target.value))}
+              className="w-full accent-[#ffcc29]"
+            />
+            <button
+              type="button"
+              onClick={() => handleSubmit(`Simula sensibilidad de Posgrados (R31) ante una variación del ${r31Shock}%`)}
+              className="w-full py-2 rounded-xl bg-[#ffcc29]/15 hover:bg-[#ffcc29]/25 text-[#ffcc29] border border-[#ffcc29]/35 text-xs font-bold cursor-pointer"
+            >
+              Ejecutar Simulación R31 ({r31Shock > 0 ? `+${r31Shock}%` : `${r31Shock}%`})
+            </button>
+          </div>
+
+          {/* Trazabilidad en vivo de herramientas ejecutadas */}
+          <div className="glass-card p-4 border border-outline-variant space-y-2">
+            <h2 className="text-xs font-bold text-on-surface flex items-center gap-1.5">
+              <Activity size={14} className="text-sky-400" /> Traza Cognitiva de Herramientas
+            </h2>
+            {latestTrace.length === 0 ? (
+              <p className="text-[11px] text-on-surface-variant">
+                Resumen base verificado: Recaudo {fmtCOPM(baseKpis.recaudoAcumulado)} · Caja Tabla 2 {fmtCOPM(truth.dimensiones.saldosBancariosGlobalesTabla2)} · Post-Rezago Base {fmtCOPM(baseKpis.dispNetaPostRezago)}.
+              </p>
+            ) : (
+              <div className="space-y-1.5">
+                {latestTrace.map((t, idx) => (
+                  <div key={idx} className="flex items-center justify-between text-[11px] font-mono px-2.5 py-1.5 rounded-lg bg-white/5 border border-white/10">
+                    <span className="text-sky-300">{t.tool}()</span>
+                    <span className="text-emerald-300">{t.status} · {t.durationMs}ms</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Columna Derecha: Laboratorios Rápidos + Conversación Analítica + Barra de Entrada */}
+        <div className="lg:col-span-8 flex flex-col gap-4">
+          {/* Tarjetas rápidas de laboratorios analíticos */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            {IMMERSIVE_QUICK_LABS.map((lab) => (
+              <button
+                key={lab.id}
+                type="button"
+                onClick={() => handleSubmit(lab.prompt)}
+                className="text-left p-3 rounded-xl glass-card border border-outline-variant hover:border-[#ffcc29]/50 hover:bg-[#ffcc29]/10 transition-all cursor-pointer"
+              >
+                <div className="text-xs font-bold text-on-surface leading-snug">{lab.title}</div>
+                <div className="text-[10px] text-on-surface-variant mt-0.5">{lab.subtitle}</div>
+              </button>
+            ))}
+          </div>
+
+          {/* Barra de entrada principal */}
+          <div className="glass-card p-3 border border-[#ffcc29]/30 flex flex-wrap sm:flex-nowrap items-center gap-2">
+            <label
+              title="Inspeccionar archivo CSV/JSON/TXT (máx 2 MB, solo lectura)"
+              className="p-2.5 rounded-xl bg-white/5 hover:bg-white/10 text-on-surface-variant border border-outline-variant cursor-pointer"
+            >
+              <Paperclip size={16} />
+              <input
+                type="file"
+                accept=".csv,.txt,.json"
+                className="hidden"
+                onChange={(e) => e.target.files?.[0] && handleFileUpload(e.target.files[0])}
+              />
+            </label>
             <input
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder="Pregunta a CENTAVO: ej. ¿Cuánto ingresó por posgrados? o ¿Cómo es la proyección 2027 de Gratuidad?"
-              className="w-full bg-zinc-950/80 focus:bg-zinc-950 border border-white/10 rounded-2xl py-3.5 pl-11 pr-5 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-amber-400/50 focus:ring-2 focus:ring-amber-400/20 transition-all"
+              onKeyDown={(e) => e.key === 'Enter' && handleSubmit(input)}
+              placeholder="Consulta a Centavito 4.0: cierre 2026, Monte Carlo, sensibilidad R31, HHI, normas UPTC, borrador concepto..."
+              className="flex-1 min-w-[200px] bg-surface-container border border-outline-variant rounded-xl px-3.5 py-2.5 text-sm text-on-surface focus:outline-none focus:border-[#ffcc29]"
             />
+            {responses.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setResponses([])}
+                title="Limpiar conversación"
+                aria-label="Limpiar conversación"
+                className="p-2.5 rounded-xl bg-white/5 hover:bg-white/10 text-on-surface-variant border border-outline-variant cursor-pointer"
+              >
+                <Trash2 size={16} />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => handleSubmit(input)}
+              className="px-4 py-2.5 rounded-xl bg-[#ffcc29] hover:bg-amber-400 text-black font-extrabold text-xs inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Send size={15} /> Analizar
+            </button>
           </div>
-          <button
-            type="submit"
-            disabled={!input.trim() || isLoading}
-            className="flex-shrink-0 bg-amber-400 hover:bg-amber-300 disabled:opacity-40 disabled:hover:bg-amber-400 text-zinc-950 font-semibold rounded-2xl px-5 flex items-center justify-center gap-2 transition-all hover:scale-[1.02] active:scale-[0.98] shadow-lg shadow-amber-500/10 cursor-pointer"
-          >
-            <span className="hidden sm:inline text-xs font-mono uppercase tracking-wider">Consultar</span>
-            <Send size={16} />
-          </button>
-        </form>
 
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-2 mt-3 px-1 text-[11px] font-mono text-zinc-400">
-          <div className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-emerald-400"></span>
-            <span>CENTAVO • Inteligencia Financiera Institucional UPTC</span>
-          </div>
-          <div className="flex items-center gap-3">
-            <span>POA: $538.165M</span>
-            <span>•</span>
-            <span className="text-amber-300 font-semibold">Disponible: $143.637M</span>
-            <span>•</span>
-            <span className="text-purple-300 font-semibold">2027 R10.5: $52.834M (12-avas)</span>
+          {isListening && (
+            <div className="px-4 py-2.5 rounded-xl bg-emerald-500/15 border border-emerald-500/35 text-xs text-emerald-200 flex items-center justify-between">
+              <span className="flex items-center gap-2">
+                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                Escuchando en español colombiano ({voiceSettings.lang})... {interimText || 'Hable ahora'}
+              </span>
+              <button type="button" onClick={() => handleToggleMic()} className="font-bold underline cursor-pointer">Detener</button>
+            </div>
+          )}
+
+          {/* Historial de respuestas analíticas */}
+          <div className="space-y-4">
+            {responses.length === 0 ? (
+              <div className="glass-card p-6 border border-outline-variant space-y-3">
+                <div className="flex items-center gap-2 text-[#ffcc29] font-extrabold text-sm">
+                  <Sparkles size={16} /> Bienvenido al Estudio Inmersivo de Centavito AI 4.0
+                </div>
+                <p className="text-xs text-on-surface-variant leading-relaxed">
+                  Soy tu copiloto financiero institucional de la Universidad Pedagógica y Tecnológica de Colombia. Selecciona cualquiera de los 8 laboratorios superiores, pulsa <strong>Hablar con Centavito</strong> para iniciar una conversación con voz femenina natural, o escribe tu consulta financiera, estadística o normativa.
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2 text-xs">
+                  <div className="p-3 rounded-xl bg-white/5 border border-white/10">
+                    <div className="text-[10px] text-on-surface-variant uppercase font-mono">Recaudo Acumulado 2026</div>
+                    <div className="text-base font-extrabold text-on-surface mt-0.5">{fmtCOPM(baseKpis.recaudoAcumulado)}</div>
+                    <div className="text-[10px] text-sky-400">{baseKpis.ejecucionIngresosPct}% del aforo vigente</div>
+                  </div>
+                  <div className="p-3 rounded-xl bg-white/5 border border-white/10">
+                    <div className="text-[10px] text-on-surface-variant uppercase font-mono">Bancos Tabla 2 / Habilitada</div>
+                    <div className="text-base font-extrabold text-on-surface mt-0.5">{fmtCOPM(truth.dimensiones.saldosBancariosGlobalesTabla2)}</div>
+                    <div className="text-[10px] text-amber-400">Habilitada: {fmtCOPM(truth.dimensiones.disponibilidadTesoreriaTabla2Habilitada)}</div>
+                  </div>
+                  <div className="p-3 rounded-xl bg-white/5 border border-white/10">
+                    <div className="text-[10px] text-on-surface-variant uppercase font-mono">Proyecto 2027 (sin UNISALUD)</div>
+                    <div className="text-base font-extrabold text-on-surface mt-0.5">{fmtCOPM(truth.dimensiones.presupuestoProyecto2027SinUnisalud)}</div>
+                    <div className="text-[10px] text-emerald-400">Afectación 2026: $0 (Art. 9)</div>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              responses.map((r) => {
+                const isExp = Boolean(expandedProtocol[r.id]);
+                return (
+                  <div
+                    key={r.id}
+                    className={`glass-card p-5 border space-y-3 ${
+                      r.blockedBySecurity ? 'border-rose-500/45 bg-rose-950/20' : 'border-outline-variant'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-outline-variant">
+                      <div className="font-bold text-sm text-on-surface flex items-center gap-2">
+                        <FileText size={15} className="text-[#ffcc29]" /> {r.question}
+                      </div>
+                      <span className="text-[10px] font-mono text-sky-300 inline-flex items-center gap-1">
+                        <ShieldCheck size={12} /> {r.modelRoute} · {r.latencyMs}ms · {r.toolsExecuted.length} tools
+                      </span>
+                    </div>
+
+                    <p className="text-sm text-on-surface leading-relaxed">
+                      {r.respuestaEjecutiva.split(/(\*\*.*?\*\*)/g).map((p, idx) =>
+                        p.startsWith('**') && p.endsWith('**') ? (
+                          <strong key={idx} className="text-[#ffcc29]">{p.slice(2, -2)}</strong>
+                        ) : (
+                          <React.Fragment key={idx}>{p}</React.Fragment>
+                        )
+                      )}
+                    </p>
+
+                    {r.widgets.map((w, wi) => (
+                      <WidgetRenderer key={wi} widget={w} onNavigate={(s) => onNavigate?.(s)} />
+                    ))}
+
+                    {r.navActions.length > 0 && (
+                      <div className="flex flex-wrap gap-2 pt-1">
+                        {r.navActions.map((act) => (
+                          <button
+                            key={act.id}
+                            type="button"
+                            onClick={() => {
+                              const msg = executeCentavitoNavAction(act, onNavigate);
+                              setStatusToast(msg);
+                            }}
+                            className="px-3 py-1.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 text-sky-200 border border-sky-500/35 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <ExternalLink size={12} /> {act.label}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-outline-variant">
+                      <button
+                        type="button"
+                        onClick={() => setExpandedProtocol((prev) => ({ ...prev, [r.id]: !prev[r.id] }))}
+                        className="text-xs text-amber-300 hover:underline inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <BookOpen size={13} />
+                        {isExp ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+                        {isExp ? 'Ocultar Protocolo Técnico (9 partes)' : 'Ver Protocolo Técnico y Evidencia'}
+                      </button>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => triggerSpeech(r.speechSummary, r.suggestedAvatarState || 'idle')}
+                          className="px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 text-[11px] font-mono text-on-surface-variant border border-outline-variant inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Volume2 size={12} /> Escuchar
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleCopy(r)}
+                          className="px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 text-[11px] font-mono text-on-surface-variant border border-outline-variant inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          {copiedId === r.id ? <Check size={12} className="text-emerald-300" /> : <Copy size={12} />}
+                          {copiedId === r.id ? 'Copiado' : 'Copiar'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleSubmit(r.question)}
+                          className="px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 text-[11px] font-mono text-on-surface-variant border border-outline-variant inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <RotateCcw size={12} /> Regenerar
+                        </button>
+                      </div>
+                    </div>
+
+                    {isExp && (
+                      <div className="p-3.5 rounded-xl bg-slate-950/75 border border-white/10 space-y-2 text-xs text-slate-300">
+                        <div><b className="text-white">2. Datos utilizados:</b> {r.datosUtilizados.map((d) => `${d.label}: ${d.valor} [${d.tag}]`).join(' · ')}</div>
+                        <div><b className="text-white">3. Fecha de corte:</b> {r.fechaCorte}</div>
+                        <div><b className="text-white">4. Fuente oficial:</b> {r.fuenteInformacion}</div>
+                        <div><b className="text-white">5. Análisis técnico:</b> {r.analisisTecnico}</div>
+                        <div><b className="text-white">6. Interpretación:</b> {r.interpretacion}</div>
+                        <div><b className="text-rose-300">7. Riesgos:</b> {r.riesgosIdentificados.join(' | ')}</div>
+                        <div><b className="text-sky-300">8. Recomendaciones:</b> {r.recomendaciones.join(' | ')}</div>
+                        <div><b className="text-amber-300">9. Supuestos y limitaciones:</b> {r.supuestosYLimitaciones}</div>
+                      </div>
+                    )}
+
+                    {r.suggestedFollowUps.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        {r.suggestedFollowUps.map((sf, si) => (
+                          <button
+                            key={si}
+                            type="button"
+                            onClick={() => handleSubmit(sf)}
+                            className="text-[11px] px-2.5 py-1 rounded-lg bg-white/5 hover:bg-[#ffcc29]/15 hover:text-[#ffcc29] text-on-surface-variant border border-outline-variant cursor-pointer"
+                          >
+                            {sf}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })
+            )}
           </div>
         </div>
       </div>
-
-      {/* Modal de Configuración de API Key */}
-      {showSettingsModal && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-zinc-900 border border-white/15 rounded-3xl max-w-md w-full p-6 shadow-2xl relative">
-            <button
-              onClick={() => setShowSettingsModal(false)}
-              className="absolute top-5 right-5 text-zinc-400 hover:text-white transition-colors cursor-pointer"
-            >
-              <X size={20} />
-            </button>
-
-            <div className="flex items-center gap-3 mb-4">
-              <div className="p-2.5 bg-amber-400/10 text-amber-400 rounded-xl border border-amber-400/20">
-                <Key size={22} />
-              </div>
-              <div>
-                <h3 className="text-lg font-bold text-white tracking-tight">Motor de Inteligencia de CENTAVO</h3>
-                <p className="text-xs text-zinc-400 font-mono">Google Gemini & Motor Semántico UPTC</p>
-              </div>
-            </div>
-
-            <p className="text-xs text-zinc-300 leading-relaxed mb-4">
-              CENTAVO cuenta con un <strong>motor semántico institucional determinístico</strong> que calcula sobre los datos reales del POA, Posgrados, Flujo de Caja y Proyecciones sin requerir conexión externa. Opcionalmente, puedes vincular una clave de Google Gemini para procesamiento conversacional multimodal en la nube:
-            </p>
-
-            <div className="space-y-3 mb-5">
-              <label className="text-xs font-mono uppercase tracking-wider text-zinc-400 block">
-                Google Gemini API Key (Opcional):
-              </label>
-              <input
-                type="password"
-                defaultValue={apiKey}
-                placeholder="AIzaSy..."
-                id="gemini-key-input"
-                className="w-full bg-zinc-950 border border-white/10 rounded-xl p-3 text-xs text-white font-mono placeholder-zinc-600 focus:outline-none focus:border-amber-400"
-              />
-              <p className="text-[11px] text-zinc-400">
-                La llave se resguarda exclusivamente en tu navegador y se envía cifrada en cada consulta.
-              </p>
-            </div>
-
-            <div className="flex gap-2 justify-end">
-              <button
-                onClick={() => handleSaveApiKey('')}
-                className="px-4 py-2 rounded-xl text-xs font-mono text-zinc-400 hover:text-white border border-white/5 hover:bg-white/5 transition-colors cursor-pointer"
-              >
-                Usar Motor Local Autónomo
-              </button>
-              <button
-                onClick={() => {
-                  const val = (document.getElementById('gemini-key-input') as HTMLInputElement)?.value || '';
-                  handleSaveApiKey(val);
-                }}
-                className="px-5 py-2 rounded-xl text-xs font-mono font-semibold bg-amber-400 hover:bg-amber-300 text-zinc-950 transition-colors shadow-md cursor-pointer"
-              >
-                Guardar Configuración
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
     </div>
   );
 }

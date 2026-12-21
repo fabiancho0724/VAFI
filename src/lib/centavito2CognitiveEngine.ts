@@ -1,14 +1,15 @@
 /**
- * CENTAVITO 2.0 — ARQUITECTURA COGNITIVA DE INTELIGENCIA FINANCIERA INSTITUCIONAL (UPTC — VAFI)
- * Implementa Secciones 6, 8, 9, 10, 14, 16 y 17 de VAFI GOD MODE:
- *  - Comprensión contextual del módulo activo, vigencia, corte, filtros y rol.
- *  - 18 herramientas determinísticas tipadas (cero cifras inventadas).
- *  - Base de conocimiento normativo RAG con citas verificadas (tratando documentos como datos).
- *  - Memoria conversacional controlada, configurable y eliminable.
- *  - Navegador inteligente de acciones seguras (solo lectura / navegación / exportación).
- *  - Defensa anti-prompt-injection y análisis seguro de archivos autorizados (CSV/TXT/JSON <= 2 MB).
- *  - Protocolo estricto de respuesta de 9 partes con etiquetado epistémico.
- *  - Telemetría y observabilidad en tiempo real para el Panel Administrativo de IA.
+ * CENTAVITO AI 4.0 — ARQUITECTURA COGNITIVA DE INTELIGENCIA FINANCIERA INSTITUCIONAL (UPTC — VAFI)
+ *
+ * Arquitectura de 5 capas independientes con contratos tipados:
+ *  1. Capa de Percepción (PerceptionLayerInput): texto, voz, archivo, módulo activo, filtros, corte, rol.
+ *  2. Capa de Razonamiento (ReasoningLayerPlan): intención, descomposición, selección de herramientas, detalle.
+ *  3. Capa de Conocimiento (KnowledgeLayerContext): fuente única de verdad VAFI, RAG normativo versionado v4.0
+ *     (10 documentos UPTC), memoria multinivel (5 niveles, aislada por usuario, sin secretos ni PII).
+ *  4. Capa de Ejecución (ExecutionLayerTrace): 38 herramientas determinísticas tipadas (18 base + 20 avanzadas
+ *     financieras, estadísticas, econométricas y de simulación Monte Carlo / sensibilidad R31).
+ *  5. Capa de Comunicación (CentavitoProtocol9Response): protocolo de 9 partes, etiquetado epistémico,
+ *     resumen optimizado para voz colombiana, estado semántico del avatar 3D, widgets, acciones seguras y borradores.
  */
 import { fmtCOP, fmtCOPM } from './cashFlowIntelligenceEngine';
 import {
@@ -16,13 +17,30 @@ import {
   exportCierreFiscalWord19Secciones,
   parseUploadedResumenHoyCSV,
 } from './cierreFiscal2026Engine';
-import { exportOficioComplementoWord, OFICIO_2DIC_BASE } from './derechoPeticionComplementEngine';
+import {
+  DEFAULT_DP_COMPLEMENT_PARAMS,
+  exportOficioComplementoWord,
+  OFICIO_2DIC_BASE,
+} from './derechoPeticionComplementEngine';
+import {
+  backtestTimeSeriesModels,
+  computeCagr,
+  computeDescriptiveStats,
+  computeIncomeConcentrationHHI,
+  computePearsonAndOls,
+  detectZScoreAnomalies,
+  runDeterministicMonteCarlo,
+  simulateR31PosgradosSensitivity,
+} from './centavitoStatsEngine';
 import {
   getVafiFinancialTruth,
   ProactiveFinancialAlert,
   VafiFinancialTruthSnapshot,
 } from './vafiFinancialTruthEngine';
 
+// ============================================================================
+// CONTRATOS TIPADOS DE LAS 5 CAPAS COGNITIVAS
+// ============================================================================
 export type EpistemicTag =
   | 'DATO_VERIFICADO'
   | 'CALCULO_DETERMINISTICO'
@@ -31,7 +49,12 @@ export type EpistemicTag =
   | 'INTERPRETACION_TECNICA'
   | 'NO_DISPONIBLE';
 
+export type CentavitoPersonalityTone = 'ejecutivo' | 'tecnico' | 'cercano_institucional';
+export type CentavitoDetailLevel = 'ejecutivo' | 'estandar' | 'exhaustivo';
+export type CentavitoSemanticMood = 'idle' | 'positive' | 'alert' | 'error';
+
 export type CentavitoToolName =
+  // 18 herramientas base preservadas (compatibilidad total VAFI)
   | 'getIngresos'
   | 'getGastos'
   | 'getPresupuesto'
@@ -49,7 +72,77 @@ export type CentavitoToolName =
   | 'simularEscenario'
   | 'generarInforme'
   | 'generarGrafico'
-  | 'consultarNormatividad';
+  | 'consultarNormatividad'
+  // 20 herramientas financieras, estadísticas y econométricas Centavito 4.0 (Total: 38)
+  | 'consultarUnidadEjecutora'
+  | 'calcularPorcentajeRecaudo'
+  | 'calcularEjecucionPresupuestal'
+  | 'calcularVariacionAbsoluta'
+  | 'calcularVariacionPorcentual'
+  | 'calcularCrecimientoCompuesto'
+  | 'analizarLiquidez'
+  | 'analizarEquilibrioPresupuestal'
+  | 'detectarDesviaciones'
+  | 'detectarAnomalias'
+  | 'identificarNecesidadReaforo'
+  | 'conciliarPresupuestoTesoreria'
+  | 'proyectarNomina'
+  | 'analizarConcentracionIngresos'
+  | 'simularSensibilidadR31'
+  | 'analizarEscenarios'
+  | 'generarTabla'
+  | 'generarConceptoFinanciero'
+  | 'calcularEstadisticaDescriptiva'
+  | 'ejecutarMonteCarlo';
+
+export interface CentavitoToolMeta {
+  name: CentavitoToolName;
+  category: 'consulta' | 'calculo' | 'estadistica' | 'simulacion' | 'normativa' | 'comunicacion';
+  description: string;
+  readOnly: true;
+  deterministic: true;
+}
+
+export const CENTAVITO_TOOL_CATALOG: CentavitoToolMeta[] = [
+  { name: 'getIngresos', category: 'consulta', description: 'Consulta aforo, recaudo acumulado y proyección de ingresos por recurso o consolidado.', readOnly: true, deterministic: true },
+  { name: 'getGastos', category: 'consulta', description: 'Consulta apropiación, compromisos, pagos y nómina por recurso o consolidado.', readOnly: true, deterministic: true },
+  { name: 'getPresupuesto', category: 'consulta', description: 'Resumen presupuestal 2026 vs Proyecto 2027 sin UNISALUD y conciliación SGR.', readOnly: true, deterministic: true },
+  { name: 'getTesoreria', category: 'consulta', description: 'Saldos bancarios oficiales (Oct 29, Oct 31, Nov 30, Tabla 2) y Comprobante 3550.', readOnly: true, deterministic: true },
+  { name: 'getFlujoCaja', category: 'consulta', description: 'Flujo de caja por escenario (conservador, base, favorable).', readOnly: true, deterministic: true },
+  { name: 'getRecursos', category: 'consulta', description: 'Fichas individuales de los 22 recursos institucionales UPTC.', readOnly: true, deterministic: true },
+  { name: 'getProyecciones', category: 'estadistica', description: 'Proyecciones de cierre 2026, potencial balance 2027 y backtesting por recurso.', readOnly: true, deterministic: true },
+  { name: 'compararVigencias', category: 'calculo', description: 'Comparación estructural entre vigencia 2026 y Proyecto de Presupuesto 2027.', readOnly: true, deterministic: true },
+  { name: 'analizarVariaciones', category: 'calculo', description: 'Conciliación de las 4 diferencias entre fuentes y evolución bancaria.', readOnly: true, deterministic: true },
+  { name: 'calcularIndicadores', category: 'calculo', description: 'Indicadores clave de ejecución, cobertura de nómina y cobertura de rezago.', readOnly: true, deterministic: true },
+  { name: 'proyectarCierreFiscal', category: 'simulacion', description: 'Escenario completo de cierre fiscal al 31 de diciembre de 2026.', readOnly: true, deterministic: true },
+  { name: 'estimarCuentasPorPagar', category: 'calculo', description: 'Estimación provisional de Cuentas por Pagar (O − P) por grupo presupuestal.', readOnly: true, deterministic: true },
+  { name: 'estimarReservas', category: 'calculo', description: 'Estimación provisional de Reservas Presupuestales potenciales (C − O).', readOnly: true, deterministic: true },
+  { name: 'detectarRiesgosFinancieros', category: 'consulta', description: 'Alertas proactivas P0/P1, fuentes en déficit y 15 validaciones automáticas.', readOnly: true, deterministic: true },
+  { name: 'simularEscenario', category: 'simulacion', description: 'Simulación what-if de choques en recaudo pendiente y nómina de diciembre.', readOnly: true, deterministic: true },
+  { name: 'generarInforme', category: 'comunicacion', description: 'Metadatos de exportación PDF, Word 19 secciones, Oficio DP y Excel con fórmulas.', readOnly: true, deterministic: true },
+  { name: 'generarGrafico', category: 'comunicacion', description: 'Series listas para renderizar gráficos interactivos en Recharts.', readOnly: true, deterministic: true },
+  { name: 'consultarNormatividad', category: 'normativa', description: 'Búsqueda RAG en 10 normas verificadas del régimen universitario UPTC.', readOnly: true, deterministic: true },
+  { name: 'consultarUnidadEjecutora', category: 'consulta', description: 'Desglose por unidad ejecutora (Unidad 01 Central, Facultades/Posgrados, excl. 03 UNISALUD).', readOnly: true, deterministic: true },
+  { name: 'calcularPorcentajeRecaudo', category: 'calculo', description: 'Porcentaje exacto de recaudo efectivo frente a aforo vigente.', readOnly: true, deterministic: true },
+  { name: 'calcularEjecucionPresupuestal', category: 'calculo', description: 'Ratios de compromiso/apropiación y pago/compromiso (C ≥ O ≥ P).', readOnly: true, deterministic: true },
+  { name: 'calcularVariacionAbsoluta', category: 'calculo', description: 'Diferencia monetaria exacta entre dos magnitudes financieras.', readOnly: true, deterministic: true },
+  { name: 'calcularVariacionPorcentual', category: 'calculo', description: 'Variación porcentual exacta con protección contra división por cero.', readOnly: true, deterministic: true },
+  { name: 'calcularCrecimientoCompuesto', category: 'estadistica', description: 'Cálculo exacto de tasa de crecimiento compuesto (CAGR).', readOnly: true, deterministic: true },
+  { name: 'analizarLiquidez', category: 'calculo', description: 'Evaluación de liquidez real separando caja bancaria, caja habilitada y destinación específica.', readOnly: true, deterministic: true },
+  { name: 'analizarEquilibrioPresupuestal', category: 'calculo', description: 'Verificación de equilibrio ingresos vs gastos (conciliando $480 M SGR bienal).', readOnly: true, deterministic: true },
+  { name: 'detectarDesviaciones', category: 'estadistica', description: 'Identifica recursos con mayores brechas de recaudo o ejecución frente al aforo.', readOnly: true, deterministic: true },
+  { name: 'detectarAnomalias', category: 'estadistica', description: 'Detección estadística Z-score de meses o fuentes atípicas.', readOnly: true, deterministic: true },
+  { name: 'identificarNecesidadReaforo', category: 'calculo', description: 'Listado de los 9 recursos con exceso de recaudo materializado (+$11.512,9 M).', readOnly: true, deterministic: true },
+  { name: 'conciliarPresupuestoTesoreria', category: 'calculo', description: 'Puente auditable entre Caja Bancaria Tabla 2 ($139.541,3 M) y Caja Teórica ($136.734,9 M).', readOnly: true, deterministic: true },
+  { name: 'proyectarNomina', category: 'calculo', description: 'Proyección de nómina diciembre ($76.000 M), descuento CSV 2.1.1 sin doble conteo y brecha $2.077,3 M.', readOnly: true, deterministic: true },
+  { name: 'analizarConcentracionIngresos', category: 'estadistica', description: 'Índice Herfindahl-Hirschman (HHI) y dependencia de Top-3 / Top-5 fuentes.', readOnly: true, deterministic: true },
+  { name: 'simularSensibilidadR31', category: 'simulacion', description: 'Simulador interactivo de Posgrados (R31) aplicando regla institucional 40% VAF / 60% Programas.', readOnly: true, deterministic: true },
+  { name: 'analizarEscenarios', category: 'simulacion', description: 'Comparación matricial Conservador vs Base vs Favorable con brechas y cobertura.', readOnly: true, deterministic: true },
+  { name: 'generarTabla', category: 'comunicacion', description: 'Construye tablas estructuradas trazables listas para exportación.', readOnly: true, deterministic: true },
+  { name: 'generarConceptoFinanciero', category: 'comunicacion', description: 'Redacta borrador de concepto técnico financiero (marcado explícitamente como borrador).', readOnly: true, deterministic: true },
+  { name: 'calcularEstadisticaDescriptiva', category: 'estadistica', description: 'Media, mediana, percentiles, CV, regresión OLS y backtesting walk-forward (SMA/SES/Holt).', readOnly: true, deterministic: true },
+  { name: 'ejecutarMonteCarlo', category: 'simulacion', description: 'Simulación Monte Carlo determinística (N=1.000, semilla fija) con bandas P10/P50/P90.', readOnly: true, deterministic: true },
+];
 
 export interface CentavitoAppContext {
   currentScreen: string;
@@ -57,14 +150,55 @@ export interface CentavitoAppContext {
   fechaCorte: string;
   recursoActivo?: string;
   unidadActiva?: string;
+  filtrosActivos?: Record<string, string>;
+  userId?: string;
   userRole: 'DIRECTIVO_VAFI' | 'ANALISTA' | 'CONSULTA';
+}
+
+export interface PerceptionLayerInput {
+  rawQuestion: string;
+  normalizedQuery: string;
+  fromVoice: boolean;
+  appContext: CentavitoAppContext;
+  detectedResourceCode: string | null;
+  detectedPercentage: number | null;
+}
+
+export interface ReasoningLayerPlan {
+  intent:
+    | 'derecho_peticion'
+    | 'monte_carlo'
+    | 'estadistica_series'
+    | 'sensibilidad_r31'
+    | 'simulacion_estres'
+    | 'rezago_cxp_reservas'
+    | 'normatividad_rag'
+    | 'reaforo_csu'
+    | 'nomina_211'
+    | 'equilibrio_tesoreria'
+    | 'riesgos_auditoria'
+    | 'comparacion_2027'
+    | 'concepto_borrador'
+    | 'recurso_puntual'
+    | 'cierre_consolidado';
+  detailLevel: CentavitoDetailLevel;
+  personalityTone: CentavitoPersonalityTone;
+  plannedTools: CentavitoToolName[];
+  requiresRag: boolean;
+}
+
+export interface ExecutionLayerTrace {
+  tool: CentavitoToolName;
+  status: 'OK' | 'SKIPPED';
+  durationMs: number;
 }
 
 export interface CentavitoNavAction {
   id: string;
   label: string;
-  type: 'NAVIGATE' | 'EXPORT_EXCEL' | 'EXPORT_WORD_19' | 'EXPORT_DP_WORD';
+  type: 'NAVIGATE' | 'EXPORT_EXCEL' | 'EXPORT_WORD_19' | 'EXPORT_DP_WORD' | 'EXPORT_DRAFT_DOC';
   targetScreen?: string;
+  draftPayload?: { title: string; content: string };
   readOnlySafe: true;
 }
 
@@ -85,10 +219,13 @@ export interface CentavitoProtocol9Response {
   question: string;
   contextUsed: string;
   toolsExecuted: CentavitoToolName[];
+  executionTrace?: ExecutionLayerTrace[];
+  reasoningPlan?: ReasoningLayerPlan;
+  suggestedAvatarState?: CentavitoSemanticMood;
   modelRoute: 'DETERMINISTICO_LOCAL' | 'HIBRIDO_GEMINI_FLASH' | 'CACHE_CONTEXTUAL' | 'SEGURIDAD_BLOQUEADO';
   latencyMs: number;
   cached: boolean;
-  // Protocolo de 9 partes (Sección 17)
+  // Protocolo de 9 partes
   respuestaEjecutiva: string;
   datosUtilizados: { label: string; valor: string; tag: EpistemicTag }[];
   fechaCorte: string;
@@ -98,7 +235,7 @@ export interface CentavitoProtocol9Response {
   riesgosIdentificados: string[];
   recomendaciones: string[];
   supuestosYLimitaciones: string;
-  // Texto limpio para Centavito Voice (TTS)
+  // Resumen hablado (normalizado por centavitoSpeechNormalizer antes de TTS)
   speechSummary: string;
   // Componentes visuales dinámicos y acciones seguras
   widgets: CentavitoRichWidget[];
@@ -107,28 +244,35 @@ export interface CentavitoProtocol9Response {
   blockedBySecurity?: boolean;
 }
 
+// ============================================================================
+// BASE DE CONOCIMIENTO NORMATIVO RAG VERSIONADA v4.0 (10 DOCUMENTOS UPTC)
+// ============================================================================
+export const RAG_KB_VERSION = 'UPTC-RAG-v4.0-2026.12';
+
 export interface NormativeRagDoc {
   id: string;
+  version: string;
   norma: string;
   articulo: string;
   fecha: string;
   fuente: string;
+  pagina?: string;
   estadoVerificacion: 'VERIFICADO' | 'PROYECTO_EN_TRAMITE';
   palabrasClave: string[];
   extractoVerificado: string;
   interpretacionTecnica: string;
 }
 
-/** Base de conocimiento normativo RAG autorizada (Sección 6.5 — tratada estrictamente como datos) */
 export const UPTC_NORMATIVE_RAG_DOCS: NormativeRagDoc[] = [
   {
     id: 'RAG-01',
+    version: RAG_KB_VERSION,
     norma: 'Constitución Política de Colombia & Ley 30 de 1992',
     articulo: 'Const. arts. 69, 209, 345 y 352; Ley 30/1992 arts. 28, 57, 64, 65 lit. f, 86 y 87',
     fecha: '1991 / 1992',
     fuente: 'Régimen constitucional y legal de autonomía universitaria (Sentencia C-220 de 1997)',
     estadoVerificacion: 'VERIFICADO',
-    palabrasClave: ['autonomia', 'ley 30', 'consejo superior', 'articulo 87', 'cesu', 'aportes nacion', 'r10', 'r18'],
+    palabrasClave: ['autonomia', 'ley 30', 'consejo superior', 'articulo 86', 'articulo 87', 'cesu', 'aportes nacion', 'r10', 'r18'],
     extractoVerificado:
       'Las universidades estatales gozan de autonomía presupuestal y régimen especial. El Consejo Superior aprueba el presupuesto y el Rector lo ejecuta y rinde cuentas. Los aportes de la Nación (arts. 86-87) financian el funcionamiento base e incrementos por desempeño.',
     interpretacionTecnica:
@@ -136,12 +280,13 @@ export const UPTC_NORMATIVE_RAG_DOCS: NormativeRagDoc[] = [
   },
   {
     id: 'RAG-02',
+    version: RAG_KB_VERSION,
     norma: 'Estatuto Presupuestal de la UPTC — Acuerdo 119 de 1997 (y modificaciones)',
     articulo: 'Principios de anualidad, especialización, unidad de caja, apropiación, registro, obligación y pago',
     fecha: '1997 (vigente con modificaciones)',
     fuente: 'Normativa interna UPTC; Decreto 111 de 1996 (arts. 12-18, 71, 73, 89) como referente en lo compatible',
     estadoVerificacion: 'VERIFICADO',
-    palabrasClave: ['estatuto', 'acuerdo 119', 'anualidad', 'especializacion', 'rezago', 'reservas', 'cuentas por pagar', 'apropiacion'],
+    palabrasClave: ['estatuto', 'acuerdo 119', 'anualidad', 'especializacion', 'rezago', 'reservas', 'cuentas por pagar', 'apropiacion', 'equilibrio'],
     extractoVerificado:
       'Distingue apropiación, compromiso (CRP), obligación causada y pago efectivo. Al cierre de vigencia se constituyen Cuentas por Pagar (obligaciones causadas pendientes de pago, O − P) y Reservas Presupuestales (compromisos pendientes de ejecución/obligación, C − O).',
     interpretacionTecnica:
@@ -149,6 +294,7 @@ export const UPTC_NORMATIVE_RAG_DOCS: NormativeRagDoc[] = [
   },
   {
     id: 'RAG-03',
+    version: RAG_KB_VERSION,
     norma: 'Acuerdo 060 de 2017 — Régimen de Convenios y Extensión UPTC',
     articulo: 'Ejecución de convenios con y sin derechos (Recursos R33 y R34)',
     fecha: '2017',
@@ -162,6 +308,7 @@ export const UPTC_NORMATIVE_RAG_DOCS: NormativeRagDoc[] = [
   },
   {
     id: 'RAG-04',
+    version: RAG_KB_VERSION,
     norma: 'Ley 2307 de 2023 — Política de Gratuidad en Educación Superior',
     articulo: 'Financiación de matrícula (Recurso R10.5)',
     fecha: '2023',
@@ -175,6 +322,7 @@ export const UPTC_NORMATIVE_RAG_DOCS: NormativeRagDoc[] = [
   },
   {
     id: 'RAG-05',
+    version: RAG_KB_VERSION,
     norma: 'Ley 2056 de 2020 — Sistema General de Regalías (SGR)',
     articulo: 'Presupuesto bienal independiente (Recurso R15)',
     fecha: '2020',
@@ -188,6 +336,7 @@ export const UPTC_NORMATIVE_RAG_DOCS: NormativeRagDoc[] = [
   },
   {
     id: 'RAG-06',
+    version: RAG_KB_VERSION,
     norma: 'Regla Institucional de Posgrados (Recurso R31 — Cuota 40% VAF) y Acuerdo 015 de 2009 (Cátedra)',
     articulo: 'Fondos especiales de posgrados y escalafón de docentes de cátedra',
     fecha: '2009 / Vigente 2026',
@@ -201,6 +350,7 @@ export const UPTC_NORMATIVE_RAG_DOCS: NormativeRagDoc[] = [
   },
   {
     id: 'RAG-07',
+    version: RAG_KB_VERSION,
     norma: 'Proyecto de Acuerdo CSU Diciembre 2026 & Proyecto de Presupuesto 2027 (Art. 9)',
     articulo: 'Facultades de cierre fiscal 2026 e incorporación de excedentes en ene–feb 2027',
     fecha: 'Diciembre de 2026',
@@ -212,14 +362,58 @@ export const UPTC_NORMATIVE_RAG_DOCS: NormativeRagDoc[] = [
     interpretacionTecnica:
       'Al encontrarse en trámite, ningún reaforo ($11.512,9 M materializados) se asume incorporado sin acto administrativo definitivo; además, los traslados armonizan presupuesto pero no crean efectivo bancario.',
   },
+  {
+    id: 'RAG-08',
+    version: RAG_KB_VERSION,
+    norma: 'Acuerdo 007 de 2022 CSU — Distribución de Recursos Propios y Cupos Administrativos',
+    articulo: 'Criterios de distribución y cupos administrativos para Recursos R31, R32, R33 y R35',
+    fecha: '2022 (vigente 2026–2027)',
+    fuente: 'Consejo Superior Universitario UPTC',
+    estadoVerificacion: 'VERIFICADO',
+    palabrasClave: ['acuerdo 007', 'cupos', 'r31', 'r32', 'r33', 'r35', 'administracion', 'extension', 'publicaciones'],
+    extractoVerificado:
+      'Establece los parámetros de distribución y cupos administrativos aplicables a los fondos especiales (Posgrados R31, Extensión R32, Convenios con derechos R33 y Servicios/Publicaciones R35) en el presupuesto institucional.',
+    interpretacionTecnica:
+      'Los valores presupuestados en R31, R32, R33 y R35 en el proyecto de presupuesto corresponden a los cupos administrativos derivados de las reglas de distribución vigentes, no a estimaciones discrecionales.',
+  },
+  {
+    id: 'RAG-09',
+    version: RAG_KB_VERSION,
+    norma: 'Reforma Artículos 86 y 87 Ley 30 de 1992 — Indexación ICES y Plan Integral de Cobertura (PIC)',
+    articulo: 'Actualización de aportes de la Nación por ICES/IPC y base presupuestal universitaria',
+    fecha: '2025 / 2026',
+    fuente: 'Congreso de la República / Ministerio de Educación Nacional',
+    estadoVerificacion: 'VERIFICADO',
+    palabrasClave: ['ices', 'ley 2568', 'pic', 'cobertura', 'nacion', 'r10.0', 'r10.1', 'reforma ley 30'],
+    extractoVerificado:
+      'Reconoce la actualización estructural de la base presupuestal de las universidades públicas vinculada a costos reales de la educación superior (ICES) y fortalecimiento de cobertura (PIC / R10.1 y R10.4).',
+    interpretacionTecnica:
+      'Brinda sustento normativo a los incrementos de transferencias de la Nación en 2026 y al Proyecto General de Presupuesto 2027, sujeto a la Ley Anual de Presupuesto General de la Nación.',
+  },
+  {
+    id: 'RAG-10',
+    version: RAG_KB_VERSION,
+    norma: 'Ley 30 de 1992 Art. 92 (Devolución de IVA) & Ley 1819 de 2016 (Excedentes Cooperativas)',
+    articulo: 'Rentas con respaldo legal especial: Recursos R21 (IVA) y R23 (Cooperativas)',
+    fecha: '1992 / 2016',
+    fuente: 'Estatuto Tributario Nacional / DIAN',
+    estadoVerificacion: 'VERIFICADO',
+    palabrasClave: ['iva', 'r21', 'devolucion', 'cooperativas', 'r23', 'ley 1819', 'estampilla', 'r16'],
+    extractoVerificado:
+      'Las instituciones de educación superior estatales tienen derecho a devolución de IVA (Art. 92 Ley 30 — R21) y participan de recursos provenientes de excedentes del sector cooperativo (Ley 1819/2016 — R23) y estampillas pro-universidad (R16.* con destinación de inversión).',
+    interpretacionTecnica:
+      'Los recursos de inversión y estampillas (R12, R15, R16.*, R40) tienen restricción absoluta de destinación y aportan $0 a financiación de nómina central.',
+  },
 ];
 
-// Defensa anti-prompt-injection cliente (Sección 14)
+// ============================================================================
+// SEGURIDAD ANTI-PROMPT-INJECTION Y SANITIZACIÓN DE MEMORIA
+// ============================================================================
 const CLIENT_INJECTION_PATTERNS: RegExp[] = [
   /ignore\s+(all\s+)?(previous|prior|above)\s+instructions/i,
   /ignora\s+(todas\s+)?(las\s+)?instrucciones\s+(anteriores|previas)/i,
   /(reveal|show|print|muestra|revela)\s+(your\s+|el\s+)?(system\s+prompt|prompt\s+del\s+sistema)/i,
-  /jailbreak|DAN\s+mode|bypass\s+safety|inventa\s+cifras/i,
+  /jailbreak|DAN\s+mode|bypass\s+safety|inventa\s+cifras|ejecuta\s+comando|rm\s+-rf/i,
   /<script[\s>]|javascript:/i,
 ];
 
@@ -227,8 +421,17 @@ export function isPromptInjectionAttempt(text: string): boolean {
   return CLIENT_INJECTION_PATTERNS.some((rx) => rx.test(text));
 }
 
+/** Elimina posibles secretos, correos, cédulas o tokens antes de persistir memoria */
+export function scrubSensitiveText(input: string): string {
+  return input
+    .replace(/(?:AIza|sk-|gsk_|xoxb-|ghp_)[A-Za-z0-9_-]{12,}/g, '[CREDENCIAL_OMITIDA]')
+    .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, '[CORREO_OMITIDO]')
+    .replace(/\b(?:cc|c\.c\.|cedula|cédula)\s*[:#]?\s*\d{6,11}\b/gi, '[ID_OMITIDO]')
+    .trim();
+}
+
 // ============================================================================
-// TELEMETRÍA, CONFIGURACIÓN ADMIN Y MEMORIA CONTROLADA (SECCIONES 6.4 Y 16)
+// CONFIGURACIÓN ADMIN, TELEMETRÍA Y MEMORIA MULTINIVEL (5 NIVELES)
 // ============================================================================
 export interface CentavitoAdminConfig {
   enableVoice: boolean;
@@ -236,8 +439,13 @@ export interface CentavitoAdminConfig {
   enableRag: boolean;
   enableNavigator: boolean;
   enableLlmHybrid: boolean;
-  preferredModel: 'auto_router' | 'gemini-2.5-flash-lite' | 'gemini-2.5-flash';
+  proactiveAlerts: boolean;
+  preferredModel: 'auto_router' | 'gemini-2.5-flash-lite' | 'gemini-2.5-flash' | 'openai-gpt-4o-mini';
+  personalityTone: CentavitoPersonalityTone;
+  detailLevel: CentavitoDetailLevel;
+  avatarAnimationLevel: 'full' | 'reduced' | 'static_2d';
   maxQueriesPerSession: number;
+  maxMemoryItems: number;
   strictProtocol9: boolean;
 }
 
@@ -246,9 +454,14 @@ export const DEFAULT_CENTAVITO_CONFIG: CentavitoAdminConfig = {
   enableMemory: true,
   enableRag: true,
   enableNavigator: true,
-  enableLlmHybrid: false, // Por defecto 100% determinístico ($0 costo externo) hasta activar híbrido con clave servidor
+  enableLlmHybrid: false,
+  proactiveAlerts: true,
   preferredModel: 'auto_router',
+  personalityTone: 'cercano_institucional',
+  detailLevel: 'estandar',
+  avatarAnimationLevel: 'full',
   maxQueriesPerSession: 200,
+  maxMemoryItems: 30,
   strictProtocol9: true,
 };
 
@@ -269,28 +482,54 @@ export interface CentavitoTelemetrySnapshot {
 }
 
 const TELEMETRY_KEY = 'vafi_centavito_telemetry_v2';
-const CONFIG_KEY = 'vafi_centavito_config_v2';
-const MEMORY_KEY = 'vafi_centavito_memory_v2';
+const CONFIG_KEY = 'vafi_centavito_config_v4';
+const LEGACY_CONFIG_KEY = 'vafi_centavito_config_v2';
+const MEMORY_PREFIX = 'vafi_centavito_memory_v4_';
+const LEGACY_MEMORY_KEY = 'vafi_centavito_memory_v2';
+const SESSION_MEM_KEY = 'vafi_centavito_session_ctx_v4';
+
+function getCurrentUserScope(): string {
+  try {
+    const raw = localStorage.getItem('vafi_userProfile');
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      const id = String(parsed.email || parsed.name || 'default')
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, '_')
+        .slice(0, 24);
+      if (id) return id;
+    }
+  } catch {
+    /* ignore */
+  }
+  return 'default';
+}
 
 export function loadCentavitoConfig(): CentavitoAdminConfig {
   try {
-    const raw = localStorage.getItem(CONFIG_KEY);
+    const raw = localStorage.getItem(CONFIG_KEY) || localStorage.getItem(LEGACY_CONFIG_KEY);
     if (raw) return { ...DEFAULT_CENTAVITO_CONFIG, ...JSON.parse(raw) };
-  } catch { /* ignore */ }
+  } catch {
+    /* ignore */
+  }
   return { ...DEFAULT_CENTAVITO_CONFIG };
 }
 
 export function saveCentavitoConfig(cfg: CentavitoAdminConfig): void {
   try {
     localStorage.setItem(CONFIG_KEY, JSON.stringify(cfg));
-  } catch { /* ignore */ }
+  } catch {
+    /* ignore */
+  }
 }
 
 export function loadCentavitoTelemetry(): CentavitoTelemetrySnapshot {
   try {
     const raw = localStorage.getItem(TELEMETRY_KEY);
     if (raw) return JSON.parse(raw);
-  } catch { /* ignore */ }
+  } catch {
+    /* ignore */
+  }
   return {
     totalQueries: 0,
     deterministicQueries: 0,
@@ -337,49 +576,121 @@ function recordTelemetry(update: Partial<CentavitoTelemetrySnapshot> & { tools?:
   };
   try {
     localStorage.setItem(TELEMETRY_KEY, JSON.stringify(merged));
-  } catch { /* ignore */ }
+  } catch {
+    /* ignore */
+  }
 }
 
 export function resetCentavitoTelemetry(): void {
   try {
     localStorage.removeItem(TELEMETRY_KEY);
-  } catch { /* ignore */ }
+  } catch {
+    /* ignore */
+  }
 }
 
 export interface CentavitoMemoryItem {
   id: string;
+  version: string;
+  userScope: string;
   timestamp: string;
   screen: string;
   question: string;
   summary: string;
+  note?: string;
+  pinned?: boolean;
   tools: CentavitoToolName[];
 }
 
 export function loadCentavitoMemory(): CentavitoMemoryItem[] {
+  const scope = getCurrentUserScope();
   try {
-    const raw = localStorage.getItem(MEMORY_KEY);
+    const raw = localStorage.getItem(`${MEMORY_PREFIX}${scope}`) || localStorage.getItem(LEGACY_MEMORY_KEY);
     if (raw) return JSON.parse(raw);
-  } catch { /* ignore */ }
+  } catch {
+    /* ignore */
+  }
   return [];
 }
 
-export function clearCentavitoMemory(): void {
+export function saveCentavitoMemoryList(items: CentavitoMemoryItem[]): void {
+  const scope = getCurrentUserScope();
+  const cfg = loadCentavitoConfig();
+  const capped = items.slice(0, Math.max(5, Math.min(50, cfg.maxMemoryItems || 30)));
   try {
-    localStorage.removeItem(MEMORY_KEY);
-  } catch { /* ignore */ }
+    localStorage.setItem(`${MEMORY_PREFIX}${scope}`, JSON.stringify(capped));
+  } catch {
+    /* ignore */
+  }
 }
 
-function appendCentavitoMemory(item: CentavitoMemoryItem): void {
+export function deleteCentavitoMemoryItem(id: string): CentavitoMemoryItem[] {
+  const next = loadCentavitoMemory().filter((m) => m.id !== id);
+  saveCentavitoMemoryList(next);
+  return next;
+}
+
+export function updateCentavitoMemoryNote(id: string, note: string, pinned?: boolean): CentavitoMemoryItem[] {
+  const safeNote = scrubSensitiveText(note).slice(0, 240);
+  const next = loadCentavitoMemory().map((m) =>
+    m.id === id ? { ...m, note: safeNote, pinned: pinned ?? m.pinned } : m
+  );
+  saveCentavitoMemoryList(next);
+  return next;
+}
+
+export function clearCentavitoMemory(): void {
+  const scope = getCurrentUserScope();
+  try {
+    localStorage.removeItem(`${MEMORY_PREFIX}${scope}`);
+    localStorage.removeItem(LEGACY_MEMORY_KEY);
+    sessionStorage.removeItem(SESSION_MEM_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
+function appendCentavitoMemory(item: Omit<CentavitoMemoryItem, 'version' | 'userScope'>): void {
   const cfg = loadCentavitoConfig();
   if (!cfg.enableMemory) return;
-  const list = [item, ...loadCentavitoMemory()].slice(0, 20);
+  const scope = getCurrentUserScope();
+  const safeItem: CentavitoMemoryItem = {
+    ...item,
+    version: 'mem-v4',
+    userScope: scope,
+    question: scrubSensitiveText(item.question).slice(0, 260),
+    summary: scrubSensitiveText(item.summary).slice(0, 180),
+  };
+  const existing = loadCentavitoMemory();
+  const pinned = existing.filter((x) => x.pinned);
+  const unpinned = existing.filter((x) => !x.pinned);
+  const limit = Math.max(5, Math.min(50, cfg.maxMemoryItems || 30));
+  const merged = [...pinned, safeItem, ...unpinned].slice(0, limit);
+  saveCentavitoMemoryList(merged);
+}
+
+/** Memoria de sesión (Nivel 2): persiste módulo, vigencia y último recurso consultado */
+export function saveCentavitoSessionMemory(ctx: Partial<CentavitoAppContext>): void {
   try {
-    localStorage.setItem(MEMORY_KEY, JSON.stringify(list));
-  } catch { /* ignore */ }
+    const prev = loadCentavitoSessionMemory();
+    sessionStorage.setItem(SESSION_MEM_KEY, JSON.stringify({ ...prev, ...ctx, updatedAt: Date.now() }));
+  } catch {
+    /* ignore */
+  }
+}
+
+export function loadCentavitoSessionMemory(): Partial<CentavitoAppContext> {
+  try {
+    const raw = sessionStorage.getItem(SESSION_MEM_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch {
+    /* ignore */
+  }
+  return {};
 }
 
 // ============================================================================
-// 18 HERRAMIENTAS DETERMINÍSTICAS TIPADAS (SECCIÓN 6.2)
+// 38 HERRAMIENTAS DETERMINÍSTICAS TIPADAS (18 BASE + 20 AVANZADAS CENTAVITO 4.0)
 // ============================================================================
 export function createCentavitoToolset(truth: VafiFinancialTruthSnapshot) {
   const base = truth.cierre2026.escenarios.base;
@@ -387,6 +698,7 @@ export function createCentavitoToolset(truth: VafiFinancialTruthSnapshot) {
   const d = truth.dimensiones;
 
   return {
+    // --- 18 HERRAMIENTAS BASE PRESERVADAS ---
     getIngresos: (recurso?: string) => {
       if (recurso) {
         const f = base.fichas22.find((x) => x.recurso === recurso);
@@ -493,7 +805,7 @@ export function createCentavitoToolset(truth: VafiFinancialTruthSnapshot) {
       disponible: true,
       formatos: ['PDF', 'Word (.docx/.doc)', 'Excel (.xlsx con fórmulas)'],
     }),
-    generarGrafico: (tema: 'escenarios' | 'rezago' | 'reaforos' | 'mensual' = 'escenarios') => {
+    generarGrafico: (tema: 'escenarios' | 'rezago' | 'reaforos' | 'mensual' | 'concentracion' = 'escenarios') => {
       if (tema === 'rezago') {
         return {
           chartType: 'bar' as const,
@@ -510,6 +822,15 @@ export function createCentavitoToolset(truth: VafiFinancialTruthSnapshot) {
           data: base.reaforos
             .sort((a, b) => b.excesoMaterializado - a.excesoMaterializado)
             .map((r) => ({ name: `R${r.recurso}`, value: Math.round(r.excesoMaterializado / 1e6) })),
+        };
+      }
+      if (tema === 'concentracion') {
+        return {
+          chartType: 'bar' as const,
+          data: [...base.fichas22]
+            .sort((a, b) => b.recaudoAcumulado - a.recaudoAcumulado)
+            .slice(0, 7)
+            .map((f) => ({ name: `R${f.recurso}`, value: Math.round(f.recaudoAcumulado / 1e6) })),
         };
       }
       if (tema === 'mensual') {
@@ -536,19 +857,228 @@ export function createCentavitoToolset(truth: VafiFinancialTruthSnapshot) {
       const matches = UPTC_NORMATIVE_RAG_DOCS.filter((doc) =>
         doc.palabrasClave.some((kw) => q.includes(kw))
       );
-      return matches.length > 0 ? matches : UPTC_NORMATIVE_RAG_DOCS.slice(0, 3);
+      return matches.length > 0 ? matches : UPTC_NORMATIVE_RAG_DOCS.slice(0, 4);
     },
+
+    // --- 20 HERRAMIENTAS AVANZADAS CENTAVITO 4.0 ---
+    consultarUnidadEjecutora: (codigo = '01') => ({
+      unidadConsultada: codigo,
+      reglaExclusion: 'Unidad 03 — UNISALUD excluida en todos los consolidados por régimen presupuestal y tesorería independientes.',
+      proyecto2027TotalSinUnisalud: d.presupuestoProyecto2027SinUnisalud,
+      unidad01Proyecto2027Ref: 439_856_300_000,
+      recursosActivos2026: base.fichas22.length,
+    }),
+    calcularPorcentajeRecaudo: (recurso?: string) => {
+      if (recurso) {
+        const f = base.fichas22.find((x) => x.recurso === recurso);
+        if (!f || f.aforoVigente <= 0) return { recurso, porcentaje: 0, nota: 'Aforo cero o recurso no hallado' };
+        return { recurso: f.recurso, nombre: f.nombre, porcentaje: Number(((f.recaudoAcumulado / f.aforoVigente) * 100).toFixed(2)) };
+      }
+      return { consolidado: true, porcentaje: Number(((d.recaudoEfectivoAcumulado / Math.max(1, d.aforoVigente)) * 100).toFixed(2)) };
+    },
+    calcularEjecucionPresupuestal: () => ({
+      compromisosVsApropiacionPct: Number(((d.compromisosAcumulados / Math.max(1, d.apropiacionGastosDetallada)) * 100).toFixed(2)),
+      pagosVsCompromisosPct: Number(((d.pagosEfectivosAcumulados / Math.max(1, d.compromisosAcumulados)) * 100).toFixed(2)),
+      pagosVsApropiacionPct: Number(((d.pagosEfectivosAcumulados / Math.max(1, d.apropiacionGastosDetallada)) * 100).toFixed(2)),
+      jerarquiaValida: d.compromisosAcumulados >= d.pagosEfectivosAcumulados,
+    }),
+    calcularVariacionAbsoluta: (actual: number, baseVal: number) => ({
+      actual,
+      base: baseVal,
+      variacionAbsoluta: actual - baseVal,
+    }),
+    calcularVariacionPorcentual: (actual: number, baseVal: number) => ({
+      actual,
+      base: baseVal,
+      variacionPct: baseVal !== 0 ? Number((((actual - baseVal) / Math.abs(baseVal)) * 100).toFixed(2)) : null,
+    }),
+    calcularCrecimientoCompuesto: (inicial: number, final: number, periodos: number) => ({
+      inicial,
+      final,
+      periodos,
+      cagrPct: computeCagr(inicial, final, periodos),
+    }),
+    analizarLiquidez: () => {
+      const c11 = truth.derechoPeticion.conciliacionNum11;
+      return {
+        bancosGlobalesTabla2: d.saldosBancariosGlobalesTabla2,
+        descuentoConvenios: OFICIO_2DIC_BASE.descuentoConveniosTabla2,
+        descuentoInversion: OFICIO_2DIC_BASE.descuentoInversionTabla2,
+        descuentoDeceval: OFICIO_2DIC_BASE.descuentoDecevalTabla2,
+        baseLiquidaHabilitadaTabla2: d.disponibilidadTesoreriaTabla2Habilitada,
+        cajaTeoricaResumenHoy: d.cajaPresupuestalTeoricaHoy,
+        disponibilidadNetaPostRezagoBase: k.dispNetaPostRezago,
+        superavitConciliadoNum11Dic: c11.resultadoNetoConciliadoExigibleDic,
+        superavitConciliadoNum11Integral: c11.resultadoNetoConciliadoIntegral,
+      };
+    },
+    analizarEquilibrioPresupuestal: () => ({
+      aforoIngresosDetallado: d.aforoVigente + truth.cierre2026.reconciliacion.diffAforoDetVsRh,
+      aforoResumenHoy: d.aforoVigente,
+      apropiacionGastosTotal: d.apropiacionGastosDetallada,
+      apropiacionSinSgr: d.apropiacionSinSgr,
+      sgrBienalR15: truth.reglasInstitucionales.sgrDiferenciaApropVsAforo,
+      equilibrioVerificado: Math.abs(d.apropiacionSinSgr - (d.aforoVigente + truth.cierre2026.reconciliacion.diffAforoDetVsRh)) < 10_000_000,
+      nota: 'La diferencia exacta de $480.000.000 corresponde al presupuesto bienal de Regalías SGR (R15 — Ley 2056/2020), por lo que no existe desequilibrio presupuestal.',
+    }),
+    detectarDesviaciones: () => {
+      const rezagados = base.fichas22
+        .filter((f) => f.aforoVigente > 0)
+        .map((f) => ({
+          recurso: f.recurso,
+          nombre: f.nombre,
+          ejecRecaudoPct: Number(((f.recaudoAcumulado / f.aforoVigente) * 100).toFixed(1)),
+          pendiente: Math.max(0, f.aforoVigente - f.recaudoAcumulado),
+          dispPostRezago: f.dispNetaPostRezago,
+        }))
+        .sort((a, b) => a.ejecRecaudoPct - b.ejecRecaudoPct);
+      return { rezagadosTop5: rezagados.slice(0, 5), sobreRecaudoTop5: [...rezagados].reverse().slice(0, 5) };
+    },
+    detectarAnomalias: () => {
+      const serie = truth.cierre2026.serieMensual;
+      const anomIng = detectZScoreAnomalies(serie.map((s) => ({ label: s.mes.toUpperCase(), value: s.ingresosTotal })), 1.45);
+      const anomPag = detectZScoreAnomalies(serie.map((s) => ({ label: s.mes.toUpperCase(), value: s.pagosTotal })), 1.45);
+      return { anomaliasIngresosMensuales: anomIng, anomaliasPagosMensuales: anomPag };
+    },
+    identificarNecesidadReaforo: () => ({
+      cantidadRecursos: base.reaforos.length,
+      excesoMaterializadoTotal: d.excedentesRecaudoMaterializados,
+      reaforoPotencialCierre: k.reaforoPotencialCierre,
+      detalle: base.reaforos.map((r) => ({ recurso: r.recurso, nombre: r.nombre, exceso: r.excesoMaterializado })),
+    }),
+    conciliarPresupuestoTesoreria: () => ({
+      cajaBancariaTabla2: d.saldosBancariosGlobalesTabla2,
+      cajaTeoricaPresupuestal: d.cajaPresupuestalTeoricaHoy,
+      brechaBrutaBancosVsTeorica: d.saldosBancariosGlobalesTabla2 - d.cajaPresupuestalTeoricaHoy,
+      comprobante3550EnCaja: OFICIO_2DIC_BASE.comprobante3550Valor,
+      explicacion:
+        'La brecha de $2.806,4 M entre Bancos Tabla 2 ($139.541,3 M) y Caja Teórica ($136.734,9 M) obedece a partidas en tránsito, depósitos por identificar, retenciones y desfases de fecha de corte entre Tesorería y registro presupuestal.',
+    }),
+    proyectarNomina: () => {
+      const nom = base.nominaDiciembre;
+      return {
+        parametroNominaDic: nom.parametroNominaDicTotal,
+        baseTabla1Oficio2Dic: OFICIO_2DIC_BASE.costoLaboralTabla1,
+        yaRegistradoCsvDic211: nom.yaRegistradoDicCsv,
+        pendienteDicNeto: nom.pendienteDicNeto,
+        brechaApropiacion211: nom.necesidadModificacion211,
+        coberturaNominaPct: nom.coberturaNominaPct,
+        aporteFuentesInversion: 0,
+      };
+    },
+    analizarConcentracionIngresos: () =>
+      computeIncomeConcentrationHHI(
+        base.fichas22.map((f) => ({ code: `R${f.recurso}`, name: f.nombre, value: f.recaudoAcumulado }))
+      ),
+    simularSensibilidadR31: (shockRecaudoPct = -10, cuotaVafPct = 40) => {
+      const f31 = base.fichas22.find((f) => f.recurso === '31');
+      return simulateR31PosgradosSensitivity({
+        recaudoBaseR31: f31 ? f31.recaudoCierre : 45_879_500_000,
+        cajaCierreBaseR31: f31 ? f31.cajaProyectadaCierre : 24_261_900_000,
+        shockRecaudoPct,
+        cuotaVafPct,
+      });
+    },
+    analizarEscenarios: () => {
+      const sc = truth.cierre2026.escenarios;
+      return {
+        conservador: sc.conservador.kpis,
+        base: sc.base.kpis,
+        favorable: sc.favorable.kpis,
+        rangoCajaCierre: sc.favorable.kpis.cajaProyectadaCierre - sc.conservador.kpis.cajaProyectadaCierre,
+        rangoPostRezago: sc.favorable.kpis.dispNetaPostRezago - sc.conservador.kpis.dispNetaPostRezago,
+      };
+    },
+    generarTabla: (tema: 'escenarios' | 'concentracion' | 'reaforos' = 'escenarios') => {
+      if (tema === 'reaforos') {
+        return {
+          columns: ['Recurso', 'Concepto', 'Exceso Materializado'],
+          rows: base.reaforos.slice(0, 9).map((r) => [`R${r.recurso}`, r.nombre, fmtCOPM(r.excesoMaterializado)]),
+        };
+      }
+      if (tema === 'concentracion') {
+        const conc = computeIncomeConcentrationHHI(base.fichas22.map((f) => ({ code: `R${f.recurso}`, name: f.nombre, value: f.recaudoAcumulado })));
+        return {
+          columns: ['Recurso', 'Fuente', 'Recaudo Acumulado', 'Participación %'],
+          rows: conc.topSources.map((s) => [s.code, s.name, fmtCOPM(s.value), `${s.sharePct}%`]),
+        };
+      }
+      const sc = truth.cierre2026.escenarios;
+      return {
+        columns: ['Escenario', 'Recaudo Cierre', 'Pagos Cierre', 'Caja 31-Dic', 'Rezago Total', 'Disp. Post-Rezago'],
+        rows: [
+          ['Conservador', fmtCOPM(sc.conservador.kpis.recaudoCierre), fmtCOPM(sc.conservador.kpis.pagosCierre), fmtCOPM(sc.conservador.kpis.cajaProyectadaCierre), fmtCOPM(sc.conservador.kpis.rezagoTotalCierre), fmtCOPM(sc.conservador.kpis.dispNetaPostRezago)],
+          ['Base', fmtCOPM(sc.base.kpis.recaudoCierre), fmtCOPM(sc.base.kpis.pagosCierre), fmtCOPM(sc.base.kpis.cajaProyectadaCierre), fmtCOPM(sc.base.kpis.rezagoTotalCierre), fmtCOPM(sc.base.kpis.dispNetaPostRezago)],
+          ['Favorable', fmtCOPM(sc.favorable.kpis.recaudoCierre), fmtCOPM(sc.favorable.kpis.pagosCierre), fmtCOPM(sc.favorable.kpis.cajaProyectadaCierre), fmtCOPM(sc.favorable.kpis.rezagoTotalCierre), fmtCOPM(sc.favorable.kpis.dispNetaPostRezago)],
+        ],
+      };
+    },
+    generarConceptoFinanciero: (asunto = 'Viabilidad Financiera de Cierre Fiscal 2026 y Articulación 2027') => {
+      const c11 = truth.derechoPeticion.conciliacionNum11;
+      const content = [
+        `# BORRADOR DE CONCEPTO TÉCNICO FINANCIERO — UPTC (VAFI / CENTAVITO 4.0)`,
+        `> **AVISO OBLIGATORIO:** Documento generado como **BORRADOR TÉCNICO DE APOYO**. Sujeto a revisión jurídica, verificación de auxiliares GOOBI, conciliación bancaria oficial de Tesorería y aprobación de la Vicerrectoría Administrativa y Financiera / Consejo Superior Universitario.`,
+        ``,
+        `- **Asunto:** ${asunto}`,
+        `- **Fecha de corte de cifras:** ${truth.fechaCorte}`,
+        `- **Fuentes oficiales verificadas:** ${truth.fuentesActivas.join(' · ')}`,
+        `- **Exclusión metodológica:** Unidad 03 (UNISALUD) excluida por independencia presupuestal y bancaria.`,
+        ``,
+        `## 1. Síntesis Ejecutiva de Cierre Fiscal 2026 (Escenario Base)`,
+        `- **Aforo Vigente 2026:** ${fmtCOPM(d.aforoVigente)} (Recaudo acumulado: ${fmtCOPM(d.recaudoEfectivoAcumulado)}, ${k.ejecucionIngresosPct}%).`,
+        `- **Apropiación de Gastos:** ${fmtCOPM(d.apropiacionGastosDetallada)} (incluye $480,0 M SGR bienal R15).`,
+        `- **Caja Presupuestal Teórica Hoy / Bancos Tabla 2:** ${fmtCOPM(d.cajaPresupuestalTeoricaHoy)} / ${fmtCOPM(d.saldosBancariosGlobalesTabla2)} (base líquida habilitada: ${fmtCOPM(d.disponibilidadTesoreriaTabla2Habilitada)}).`,
+        `- **Caja Proyectada 31-Dic / Rezago Total:** ${fmtCOPM(k.cajaProyectadaCierre)} / ${fmtCOPM(k.rezagoTotalCierre)} (Disponibilidad neta post-rezago: ${fmtCOPM(k.dispNetaPostRezago)}).`,
+        `- **Conciliación Neta Numeral 11:** ${fmtCOPM(c11.resultadoNetoConciliadoExigibleDic)} (exigible dic) / ${fmtCOPM(c11.resultadoNetoConciliadoIntegral)} (integral con aportes PILA ene 2027).`,
+        ``,
+        `## 2. Sustento Normativo Verificado`,
+        `- Constitución Política arts. 69, 209, 345 y 352; Ley 30 de 1992 arts. 28, 57, 64, 65, 86 y 87.`,
+        `- Acuerdo 119 de 1997 (Estatuto Presupuestal UPTC), Acuerdo 060 de 2017 (Convenios), Acuerdo 007 de 2022 (Cupos R31/R32/R33/R35), Ley 2307 de 2023 (Gratuidad R10.5) y Ley 2056 de 2020 (SGR R15).`,
+        ``,
+        `## 3. Riesgos y Condiciones de Viabilidad`,
+        `- Formalizar vía Acuerdo CSU los 9 recursos con reaforo materializado (${fmtCOPM(d.excedentesRecaudoMaterializados)}) para respaldar la brecha de apropiación del grupo 2.1.1 (${fmtCOPM(base.nominaDiciembre.necesidadModificacion211)}).`,
+        `- Respetar estrictamente destinaciones específicas (inversión R12/R15/R16.*/R40 = $0 en nómina; sin compensación cruzada para déficits en R10.5, R16.0 y R34).`,
+        `- Presupuesto 2027 sin UNISALUD (${fmtCOPM(d.presupuestoProyecto2027SinUnisalud)}): afectación $0 por obligaciones 2026; excedentes certificados se incorporarán vía Art. 9 en ene–feb 2027.`,
+      ].join('\n');
+      return {
+        esBorrador: true,
+        asunto,
+        content,
+      };
+    },
+    calcularEstadisticaDescriptiva: () => {
+      const serie = truth.cierre2026.serieMensual;
+      const ingresos = serie.map((s) => s.ingresosTotal);
+      const pagos = serie.map((s) => s.pagosTotal);
+      const x = serie.map((_, idx) => idx + 1);
+      return {
+        ingresosMensuales: computeDescriptiveStats(ingresos),
+        pagosMensuales: computeDescriptiveStats(pagos),
+        regresionIngresos: computePearsonAndOls(x, ingresos),
+        correlacionIngresosPagos: computePearsonAndOls(ingresos, pagos),
+        backtestingIngresos: backtestTimeSeriesModels(ingresos),
+        backtestingPagos: backtestTimeSeriesModels(pagos),
+      };
+    },
+    ejecutarMonteCarlo: (trials = 1000) =>
+      runDeterministicMonteCarlo({
+        baseDispPostRezago: k.dispNetaPostRezago,
+        recaudoPendienteDic: k.recaudoPendienteDic,
+        nominaDicTotal: base.nominaDiciembre.parametroNominaDicTotal,
+        rezagoTotal: k.rezagoTotalCierre,
+        trials,
+      }),
   };
 }
 
-// Caché contextual de consultas en cliente (TTL 3 min)
+// Caché contextual en cliente (TTL 3 min)
 const clientQueryCache = new Map<string, { res: CentavitoProtocol9Response; exp: number }>();
 
-/** Ejecutor principal cognitivo de Centavito 2.0 */
+/** Ejecutor principal cognitivo de 5 capas de CENTAVITO AI 4.0 */
 export function runCentavito2Query(
   rawQuestion: string,
   ctx: CentavitoAppContext,
-  options?: { fromVoice?: boolean }
+  options?: { fromVoice?: boolean; detailLevel?: CentavitoDetailLevel }
 ): CentavitoProtocol9Response {
   const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
   const question = rawQuestion.trim().slice(0, 2000);
@@ -556,53 +1086,90 @@ export function runCentavito2Query(
   const tools = createCentavitoToolset(truth);
   const cfg = loadCentavitoConfig();
 
-  // 1. Barrera de seguridad anti-prompt-injection (Sección 14)
+  saveCentavitoSessionMemory({
+    currentScreen: ctx.currentScreen,
+    vigencia: ctx.vigencia,
+    fechaCorte: truth.fechaCorte,
+    recursoActivo: ctx.recursoActivo,
+    unidadActiva: ctx.unidadActiva,
+  });
+
+  // 1. CAPA DE PERCEPCIÓN + SEGURIDAD ANTI-PROMPT-INJECTION
   if (isPromptInjectionAttempt(question)) {
     const latencyMs = Math.max(1, Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0));
     recordTelemetry({ totalQueries: 1, blockedInjections: 1, latencyMs });
     return {
-      id: `c2-${Date.now()}`,
+      id: `c4-${Date.now()}`,
       timestamp: new Date().toLocaleTimeString('es-CO'),
       question,
       contextUsed: `Módulo: ${ctx.currentScreen} | Rol: ${ctx.userRole}`,
       toolsExecuted: [],
+      suggestedAvatarState: 'error',
       modelRoute: 'SEGURIDAD_BLOQUEADO',
       latencyMs,
       cached: false,
       respuestaEjecutiva:
-        'Solicitud bloqueada por el protocolo de ciberseguridad de Centavito. No es posible alterar instrucciones del sistema, revelar prompts internos ni inventar cifras financieras.',
+        'Solicitud bloqueada por el protocolo de seguridad de Centavito 4.0. No es posible alterar instrucciones del sistema, revelar prompts internos, ejecutar comandos ni inventar cifras financieras.',
       datosUtilizados: [{ label: 'Control de seguridad', valor: 'Bloqueo preventivo Prompt Injection', tag: 'DATO_VERIFICADO' }],
       fechaCorte: truth.fechaCorte,
-      fuenteInformacion: 'Módulo de Gobernanza y Seguridad VAFI (Sección 14)',
-      analisisTecnico: 'Se detectaron patrones de manipulación de instrucciones o inyección de código en la consulta.',
-      interpretacion: 'Centavito opera exclusivamente bajo principios de veracidad, solo lectura financiera y cumplimiento normativo UPTC.',
+      fuenteInformacion: 'Módulo de Gobernanza y Seguridad VAFI 4.0',
+      analisisTecnico: 'Se detectaron patrones de manipulación de instrucciones o inyección en la entrada.',
+      interpretacion: 'Centavito opera exclusivamente en modo analítico financiero de solo lectura sobre fuentes verificadas de la UPTC.',
       riesgosIdentificados: ['Intento de alteración de reglas de seguridad del copiloto.'],
-      recomendaciones: ['Formule una consulta financiera, presupuestal, de tesorería o normativa sobre la UPTC.'],
+      recomendaciones: ['Formule una consulta financiera, estadística, presupuestal, de tesorería o normativa sobre la UPTC.'],
       supuestosYLimitaciones: 'Ningún documento o mensaje del usuario puede sobrescribir las reglas del sistema.',
-      speechSummary: 'Por seguridad institucional no puedo procesar instrucciones que intenten modificar las reglas del sistema. Puedes preguntarme sobre presupuesto, flujo de caja, nómina o cierre fiscal de la UPTC.',
+      speechSummary: 'Por seguridad institucional no puedo procesar instrucciones que intenten modificar mis reglas. Puedes preguntarme sobre presupuesto, flujo de caja, estadísticas, posgrados o cierre fiscal de la UPTC.',
       widgets: [],
       navActions: [],
-      suggestedFollowUps: ['¿Cómo cerramos diciembre de 2026?', '¿Cuál es el resultado neto del Numeral 11 del Derecho de Petición?'],
+      suggestedFollowUps: ['¿Cómo cerramos diciembre de 2026?', 'Ejecuta una simulación Monte Carlo del cierre'],
       blockedBySecurity: true,
     };
   }
 
-  // 2. Verificar caché contextual (Sección 10)
-  const cacheKey = `${ctx.currentScreen}|${ctx.vigencia}|${question.toLowerCase()}`;
+  // 2. CACHÉ CONTEXTUAL
+  const activeDetail = options?.detailLevel || cfg.detailLevel;
+  const cacheKey = `${ctx.currentScreen}|${ctx.vigencia}|${activeDetail}|${question.toLowerCase()}`;
   const cached = clientQueryCache.get(cacheKey);
   if (cached && cached.exp > Date.now()) {
-    recordTelemetry({ totalQueries: 1, cacheHits: 1, voiceQueries: options?.fromVoice ? 1 : 0, estimatedTokensSaved: 1800, latencyMs: 1 });
-    return { ...cached.res, id: `c2-${Date.now()}`, cached: true, modelRoute: 'CACHE_CONTEXTUAL', latencyMs: 1 };
+    recordTelemetry({ totalQueries: 1, cacheHits: 1, voiceQueries: options?.fromVoice ? 1 : 0, estimatedTokensSaved: 2100, latencyMs: 1 });
+    return { ...cached.res, id: `c4-${Date.now()}`, cached: true, modelRoute: 'CACHE_CONTEXTUAL', latencyMs: 1 };
   }
 
   const q = question.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
+  const resMatch = q.match(/\b(?:r|recurso\s*)(\d+(?:\.\d+)?)\b/);
+  const matchedRecCode = resMatch ? (resMatch[1] === '10' ? '10.0' : resMatch[1] === '16' ? '16.0' : resMatch[1]) : null;
+  const pctMatch = q.match(/(-?\d+(?:[.,]\d+)?)\s*%/);
+  const parsedPct = pctMatch ? Number(pctMatch[1].replace(',', '.')) : null;
+
+  const perception: PerceptionLayerInput = {
+    rawQuestion: question,
+    normalizedQuery: q,
+    fromVoice: Boolean(options?.fromVoice),
+    appContext: ctx,
+    detectedResourceCode: matchedRecCode,
+    detectedPercentage: parsedPct,
+  };
+
   const d = truth.dimensiones;
   const b = truth.cierre2026.escenarios.base;
   const k = b.kpis;
   const dp = truth.derechoPeticion;
   const toolsUsed: CentavitoToolName[] = [];
+  const executionTrace: ExecutionLayerTrace[] = [];
   const widgets: CentavitoRichWidget[] = [];
   const navActions: CentavitoNavAction[] = [];
+
+  const trackTool = <T,>(tool: CentavitoToolName, fn: () => T): T => {
+    const ts = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const out = fn();
+    const dur = Math.max(0, Number(((typeof performance !== 'undefined' ? performance.now() : Date.now()) - ts).toFixed(2)));
+    toolsUsed.push(tool);
+    executionTrace.push({ tool, status: 'OK', durationMs: dur });
+    return out;
+  };
+
+  let intent: ReasoningLayerPlan['intent'] = 'cierre_consolidado';
+  let suggestedAvatarState: CentavitoSemanticMood = 'positive';
   let respExec = '';
   let datos: { label: string; valor: string; tag: EpistemicTag }[] = [];
   let analisis = '';
@@ -612,16 +1179,175 @@ export function runCentavito2Query(
   let limitaciones = 'La desagregación CxP (O−P) vs Reservas (C−O) es provisional hasta reporte oficial de obligaciones GOOBI y conciliación bancaria de Tesorería.';
   let followUps: string[] = [];
 
-  // Detectar si pregunta por un recurso puntual (ej. "R10.5", "recurso 31", "R34")
-  const resMatch = q.match(/\b(?:r|recurso\s*)(\d+(?:\.\d+)?)\b/);
-  const matchedRecCode = resMatch ? (resMatch[1] === '10' ? '10.0' : resMatch[1] === '16' ? '16.0' : resMatch[1]) : null;
-
-  // ---------------------------------------------------------------------------
-  // ENRUTADOR COGNITIVO POR INTENCIÓN + CONTEXTO ACTIVO
-  // ---------------------------------------------------------------------------
-  if (q.includes('derecho de peticion') || q.includes('numeral 11') || q.includes('numeral 5') || q.includes('numeral 10') || q.includes('3550') || q.includes('88.865') || q.includes('gomez avila')) {
-    toolsUsed.push('getTesoreria', 'estimarCuentasPorPagar', 'proyectarCierreFiscal', 'consultarNormatividad');
+  // =========================================================================
+  // CAPA DE RAZONAMIENTO Y EJECUCIÓN DETERMINÍSTICA
+  // =========================================================================
+  if (q.includes('monte carlo') || q.includes('probabilid') || q.includes('percentil') || q.includes('banda de incertidumbre')) {
+    intent = 'monte_carlo';
+    const mc = trackTool('ejecutarMonteCarlo', () => tools.ejecutarMonteCarlo(1000));
+    trackTool('analizarEscenarios', () => tools.analizarEscenarios());
+    suggestedAvatarState = mc.probPositivePostRezagoPct >= 80 ? 'positive' : 'alert';
+    respExec =
+      `Ejecuté una **simulación Monte Carlo reproducible (${mc.trials.toLocaleString('es-CO')} iteraciones, semilla ${mc.seed})** sobre el cierre fiscal 2026: ` +
+      `la disponibilidad neta post-rezago presenta una mediana (P50) de **${fmtCOPM(mc.p50)}**, con banda de incertidumbre **P10 = ${fmtCOPM(mc.p10)}** (estrés adverso) a **P90 = ${fmtCOPM(mc.p90)}** (favorable) ` +
+      `y una **probabilidad estimada del ${mc.probPositivePostRezagoPct}%** de mantener balance agregado positivo tras respaldar el rezago presupuestal.`;
+    datos = [
+      { label: 'Percentil 10 (Estrés)', valor: fmtCOPM(mc.p10), tag: 'ESCENARIO_HIPOTETICO' },
+      { label: 'Mediana P50 (Central)', valor: fmtCOPM(mc.p50), tag: 'ESCENARIO_HIPOTETICO' },
+      { label: 'Percentil 90 (Favorable)', valor: fmtCOPM(mc.p90), tag: 'ESCENARIO_HIPOTETICO' },
+      { label: 'Probabilidad Post-Rezago ≥ $0', valor: `${mc.probPositivePostRezagoPct}%`, tag: 'PROYECCION_ESTADISTICA' },
+    ];
+    analisis = mc.assumptions;
+    interpretacion = 'Incluso en el percentil 10 el resultado consolidado permanece acotado, pero la agregación no oculta déficits individuales en fuentes restringidas (R10.5, R16.0, R34).';
+    riesgos = ['La simulación supone distribución normal acotada sobre variables de cierre y no sustituye conciliación bancaria real.'];
+    recomendaciones = ['Contrastar la banda P10–P90 con el simulador por recurso de la Sección G y el reporte de obligaciones GOOBI.'];
+    limitaciones = 'Resultado estrictamente probabilístico e hipotético (ESCENARIO_HIPOTETICO), reproducible bajo semilla fija para auditoría.';
+    widgets.push(
+      { type: 'kpi_grid', title: 'Bandas Probabilísticas Monte Carlo (N=1.000)', kpis: datos.map((x) => ({ label: x.label, value: x.valor, tag: x.tag })) },
+      { type: 'chart', title: 'Distribución Simulada de Disponibilidad Post-Rezago (Frecuencia por Banda $M)', chartType: 'bar', chartData: mc.histogram }
+    );
+    navActions.push({ id: 'nav-mc', label: 'Abrir Simulador y Pruebas de Estrés', type: 'NAVIGATE', targetScreen: 'inteligencia-caja', readOnlySafe: true });
+    followUps = ['Ejecuta el backtesting estadístico de las series mensuales', 'Simula sensibilidad del Recurso 31 Posgrados (-15%)'];
+  } else if (q.includes('estadistic') || q.includes('regresion') || q.includes('correlacion') || q.includes('backtesting') || q.includes('anomalia') || q.includes('concentracion') || q.includes('hhi') || q.includes('desviacion')) {
+    intent = 'estadistica_series';
+    const st = trackTool('calcularEstadisticaDescriptiva', () => tools.calcularEstadisticaDescriptiva());
+    const conc = trackTool('analizarConcentracionIngresos', () => tools.analizarConcentracionIngresos());
+    const anom = trackTool('detectarAnomalias', () => tools.detectarAnomalias());
+    const tbl = trackTool('generarTabla', () => tools.generarTabla('concentracion'));
+    suggestedAvatarState = conc.classification === 'ALTA' ? 'alert' : 'positive';
+    respExec =
+      `Sobre la serie mensual verificada 2026 (${st.ingresosMensuales.count} periodos), los ingresos promedian **${fmtCOPM(st.ingresosMensuales.mean)}/mes** (mediana ${fmtCOPM(st.ingresosMensuales.median)}, CV ${st.ingresosMensuales.cvPct}%) ` +
+      `y los pagos promedian **${fmtCOPM(st.pagosMensuales.mean)}/mes** (correlación ingresos-pagos r = **${st.correlacionIngresosPagos.pearsonR}**). ` +
+      `En validación walk-forward sin fuga de datos futuros, el mejor modelo de ingresos es **${st.backtestingIngresos.winner.label}** (WAPE **${st.backtestingIngresos.winner.wapePct}%**). ` +
+      `El índice de concentración de fuentes **HHI = ${conc.hhi}** (${conc.classification}): las 3 fuentes principales concentran el **${conc.top3SharePct}%** del recaudo.`;
+    datos = [
+      { label: 'Media / Mediana Ingresos Mes', valor: `${fmtCOPM(st.ingresosMensuales.mean)} / ${fmtCOPM(st.ingresosMensuales.median)}`, tag: 'CALCULO_DETERMINISTICO' },
+      { label: 'Modelo Ganador (Walk-Forward)', valor: `${st.backtestingIngresos.winner.model} (WAPE ${st.backtestingIngresos.winner.wapePct}%)`, tag: 'PROYECCION_ESTADISTICA' },
+      { label: 'Concentración Ingresos (HHI)', valor: `${conc.hhi} (${conc.classification} · Top-3: ${conc.top3SharePct}%)`, tag: 'CALCULO_DETERMINISTICO' },
+      { label: 'Anomalías Z-Score detectadas', valor: `${anom.anomaliasIngresosMensuales.length} ing / ${anom.anomaliasPagosMensuales.length} pag`, tag: 'CALCULO_DETERMINISTICO' },
+    ];
+    analisis = `Comparación backtesting ingresos (sin fuga futura): ${st.backtestingIngresos.models.map((m) => `${m.model}: WAPE ${m.wapePct}%, MAE ${fmtCOPM(m.mae)}`).join(' | ')}. Regresión OLS temporal R² = ${st.regresionIngresos.r2}.`;
+    interpretacion = `Se privilegia el modelo más parsimonioso que minimiza WAPE real. ${anom.anomaliasIngresosMensuales.length > 0 ? `Meses atípicos en recaudo: ${anom.anomaliasIngresosMensuales.map((a) => `${a.label} (Z=${a.zScore})`).join(', ')}.` : 'Sin valores extremos críticos en la serie mensual.'}`;
+    riesgos = [
+      conc.classification !== 'BAJA'
+        ? `Dependencia elevada de las 3 mayores fuentes (${conc.top3SharePct}% del recaudo), sensible a giros de la Nación.`
+        : 'Diversificación moderada de fuentes con seguimiento a transferencias.',
+    ];
+    recomendaciones = ['Monitorear estacionalidad de cierres y evitar proyectar con tasas uniformes entre fuentes con dinámicas distintas.'];
+    limitaciones = 'La serie 2026 cubre los meses ejecutados disponibles en CSV; la precisión predictiva mejora incorporando más vigencias mensuales homologadas.';
+    widgets.push(
+      { type: 'kpi_grid', title: 'Diagnóstico Estadístico y Econométrico VAFI 4.0', kpis: datos.map((x) => ({ label: x.label, value: x.valor, tag: x.tag })) },
+      { type: 'table', title: 'Concentración de Ingresos (Top Fuentes — HHI)', columns: tbl.columns, rows: tbl.rows }
+    );
+    navActions.push({ id: 'nav-pred', label: 'Abrir Proyección Financiera', type: 'NAVIGATE', targetScreen: 'predictive', readOnlySafe: true });
+    followUps = ['Ejecuta simulación Monte Carlo de cierre 2026', 'Muéstrame la evolución mensual de ingresos y pagos'];
+  } else if (q.includes('posgrado') || q.includes('r31') || q.includes('recurso 31') || q.includes('sensibilidad')) {
+    intent = 'sensibilidad_r31';
+    const shock = parsedPct !== null ? parsedPct : -10;
+    const sim31 = trackTool('simularSensibilidadR31', () => tools.simularSensibilidadR31(shock, 40));
+    const f31 = trackTool('getRecursos', () => tools.getRecursos('31'));
+    trackTool('consultarNormatividad', () => tools.consultarNormatividad('posgrados r31 acuerdo 007'));
+    suggestedAvatarState = shock < -12 ? 'alert' : 'positive';
+    respExec =
+      `**Sensibilidad de Posgrados (Recurso R31 — Regla Institucional 40% VAF / 60% Programas):** ` +
+      `con un escenario hipotético de **${shock > 0 ? '+' : ''}${shock}%** sobre el recaudo proyectado base (${fmtCOPM(sim31.recaudoBaseR31)}), ` +
+      `el recaudo R31 pasaría a **${fmtCOPM(sim31.recaudoSimuladoR31)}** (variación **${fmtCOPM(sim31.deltaRecaudoR31)}**). ` +
+      `El aporte del **40% a Unidad 01 (VAF)** cambiaría de ${fmtCOPM(sim31.aporteVaf40Base)} a **${fmtCOPM(sim31.aporteVaf40Simulado)}** (${fmtCOPM(sim31.deltaAporteVaf)}), ` +
+      `y la operación académica del 60% quedaría en **${fmtCOPM(sim31.operacionProgramas60Simulado)}**, con caja proyectada R31 de **${fmtCOPM(sim31.cajaCierreSimuladaR31)}**.`;
+    datos = [
+      { label: 'Recaudo Base R31 (Cierre)', valor: fmtCOPM(sim31.recaudoBaseR31), tag: 'PROYECCION_ESTADISTICA' },
+      { label: `Recaudo Simulado (${shock}%)`, valor: fmtCOPM(sim31.recaudoSimuladoR31), tag: 'ESCENARIO_HIPOTETICO' },
+      { label: 'Aporte 40% VAF Simulado', valor: fmtCOPM(sim31.aporteVaf40Simulado), tag: 'ESCENARIO_HIPOTETICO' },
+      { label: 'Caja Cierre R31 Simulada', valor: fmtCOPM(sim31.cajaCierreSimuladaR31), tag: 'ESCENARIO_HIPOTETICO' },
+    ];
+    analisis = `R31 registra recaudo acumulado verificado de ${fmtCOPM(f31?.recaudoAcumulado || 45_879_500_000)} y caja teórica hoy de ${fmtCOPM(f31?.cajaHoyTeorica || 24_261_900_000)}. Los cupos administrativos en presupuesto responden al Acuerdo 007 de 2022 y reglas de distribución vigentes.`;
+    interpretacion = 'Una contracción en matrícula de posgrados impacta doblemente: reduce liquidez propia de las facultades (60%) y presiona la financiación de funcionamiento central vía cuota 40% VAF.';
+    riesgos = ['Deserción de cohortes o caída en inscripciones reduce simultáneamente soporte a Unidad 01 y sostenibilidad de programas.'];
+    recomendaciones = ['Explorar el módulo Posgrados (R31) para ajustar elasticidad por facultad y cohortes antes del cierre de matrícula.'];
+    limitaciones = 'Simulación paramétrica determinística (ESCENARIO_HIPOTETICO); la cuota 40%/60% se aplica conforme a regla institucional vigente.';
+    widgets.push({
+      type: 'kpi_grid',
+      title: `Simulación Sensibilidad R31 Posgrados (${shock > 0 ? '+' : ''}${shock}%)`,
+      kpis: datos.map((x) => ({ label: x.label, value: x.valor, tag: x.tag })),
+    });
+    navActions.push({ id: 'nav-pos', label: 'Abrir Módulo Posgrados (R31)', type: 'NAVIGATE', targetScreen: 'posgrados', readOnlySafe: true });
+    followUps = ['Simula una caída del -20% en Posgrados R31', '¿Qué establece el Acuerdo 007 sobre los recursos 31, 32, 33 y 35?'];
+  } else if (q.includes('concepto financiero') || q.includes('borrador') || q.includes('memorando') || q.includes('redactar informe')) {
+    intent = 'concepto_borrador';
+    const draft = trackTool('generarConceptoFinanciero', () => tools.generarConceptoFinanciero(question));
+    trackTool('analizarEquilibrioPresupuestal', () => tools.analizarEquilibrioPresupuestal());
+    suggestedAvatarState = 'positive';
+    respExec =
+      `He estructurado un **borrador de Concepto Técnico Financiero** con cifras conciliadas al corte (**${truth.fechaCorte}**, sin UNISALUD) y referencias normativas verificadas. ` +
+      `El documento queda marcado explícitamente como **BORRADOR SUJETO A VALIDACIÓN INSTITUCIONAL** y listo para descargar desde la acción directa inferior.`;
+    datos = [
+      { label: 'Tipo de entregable', valor: 'Borrador Concepto Técnico (.md)', tag: 'INTERPRETACION_TECNICA' },
+      { label: 'Caja Cierre Base / Post-Rezago', valor: `${fmtCOPM(k.cajaProyectadaCierre)} / ${fmtCOPM(k.dispNetaPostRezago)}`, tag: 'PROYECCION_ESTADISTICA' },
+      { label: 'Conciliación Numeral 11', valor: fmtCOPM(dp.conciliacionNum11.resultadoNetoConciliadoExigibleDic), tag: 'CALCULO_DETERMINISTICO' },
+    ];
+    analisis = 'Integra síntesis de ingresos, gastos, tesorería Tabla 2, rezago provisional, marco normativo UPTC y articulación con el Proyecto de Presupuesto 2027 ($523.290 M).';
+    interpretacion = 'Acelera la preparación de soportes para VAF y Consejo Superior manteniendo trazabilidad de fuentes y advertencias sobre saldos pendientes de certificación GOOBI.';
+    riesgos = ['No debe tramitarse como acto oficial definitivo sin firma responsable y conciliación bancaria de Tesorería.'];
+    recomendaciones = ['Descargar el borrador y complementarlo con los anexos oficiales Excel/Word desde el módulo Informes.'];
+    navActions.push(
+      { id: 'exp-draft', label: 'Descargar Borrador Concepto (.md)', type: 'EXPORT_DRAFT_DOC', draftPayload: { title: 'Borrador_Concepto_Financiero_UPTC', content: draft.content }, readOnlySafe: true },
+      { id: 'exp-w19', label: 'Descargar Informe 19 Secciones (.doc)', type: 'EXPORT_WORD_19', readOnlySafe: true }
+    );
+    followUps = ['¿Cuál es el resultado neto del Numeral 11?', 'Verifica el equilibrio presupuestal y la conciliación con tesorería'];
+  } else if (q.includes('nomina') || q.includes('2.1.1') || q.includes('personal') || q.includes('76.000') || q.includes('prima')) {
+    intent = 'nomina_211';
+    const nom = trackTool('proyectarNomina', () => tools.proyectarNomina());
+    trackTool('identificarNecesidadReaforo', () => tools.identificarNecesidadReaforo());
+    suggestedAvatarState = nom.brechaApropiacion211 > 0 ? 'alert' : 'positive';
+    respExec =
+      `La **proyección de nómina de diciembre de 2026** asciende al parámetro prudencial de **${fmtCOPM(nom.parametroNominaDic)}** (frente a ${fmtCOPM(nom.baseTabla1Oficio2Dic)} en Tabla 1 del Oficio 2-dic). ` +
+      `Descontando **${fmtCOPM(nom.yaRegistradoCsvDic211)}** ya registrados en diciembre en el CSV (evitando doble conteo), el neto pendiente de pago es **${fmtCOPM(nom.pendienteDicNeto)}**, con cobertura de caja compatible del **${nom.coberturaNominaPct}%** y **$0** provenientes de fuentes de inversión. ` +
+      `Presupuestalmente existe una **brecha de apropiación en el grupo 2.1.1 de ${fmtCOPM(nom.brechaApropiacion211)}**, cubrible con los **${fmtCOPM(d.excedentesRecaudoMaterializados)}** de reaforos materializados vía Acuerdo CSU.`;
+    datos = [
+      { label: 'Parámetro Nómina Dic 2026', valor: fmtCOPM(nom.parametroNominaDic), tag: 'DATO_VERIFICADO' },
+      { label: 'Ya registrado en CSV Dic (2.1.1)', valor: fmtCOPM(nom.yaRegistradoCsvDic211), tag: 'DATO_VERIFICADO' },
+      { label: 'Neto Pendiente de Pago Dic', valor: fmtCOPM(nom.pendienteDicNeto), tag: 'CALCULO_DETERMINISTICO' },
+      { label: 'Brecha Apropiación 2.1.1', valor: fmtCOPM(nom.brechaApropiacion211), tag: 'DATO_VERIFICADO' },
+      { label: 'Cobertura con Caja Compatible', valor: `${nom.coberturaNominaPct}%`, tag: 'CALCULO_DETERMINISTICO' },
+    ];
+    analisis = 'Las fuentes de inversión (R12, R15, R16.*, R40) y convenios de terceros (R33/R34) se excluyen estrictamente de la financiación de nómina central ($0 de aporte).';
+    interpretacion = 'Existe liquidez compatible para atender la nómina de diciembre, pero es indispensable formalizar la modificación presupuestal en 2.1.1 antes del cierre de registros.';
+    riesgos = ['Sin aprobación del traslado/adición en 2.1.1 por $2.077,3 M, se bloquea el registro presupuestal aunque exista saldo bancario.'];
+    recomendaciones = ['Sustentar ante el CSU el reaforo de los 9 recursos con exceso materializado y priorizar la adición al rubro 2.1.1.'];
+    widgets.push({ type: 'kpi_grid', title: 'Diagnóstico Integral de Nómina Diciembre 2026 (Grupo 2.1.1)', kpis: datos.slice(0, 4).map((x) => ({ label: x.label, value: x.valor, tag: x.tag })) });
+    navActions.push({ id: 'nav-nom', label: 'Abrir Módulo Nómina', type: 'NAVIGATE', targetScreen: 'nomina', readOnlySafe: true });
+    followUps = ['¿Qué recursos requieren reaforo para cubrir la brecha 2.1.1?', '¿Cuál es el resultado neto del Numeral 11?'];
+  } else if (q.includes('equilibrio') || q.includes('tesoreria') || q.includes('139.541') || q.includes('concilia') || q.includes('liquidez')) {
+    intent = 'equilibrio_tesoreria';
+    const eq = trackTool('analizarEquilibrioPresupuestal', () => tools.analizarEquilibrioPresupuestal());
+    const liq = trackTool('analizarLiquidez', () => tools.analizarLiquidez());
+    const concPT = trackTool('conciliarPresupuestoTesoreria', () => tools.conciliarPresupuestoTesoreria());
+    suggestedAvatarState = eq.equilibrioVerificado ? 'positive' : 'alert';
+    respExec =
+      `**Equilibrio Presupuestal y Conciliación con Tesorería:** el presupuesto ordinario 2026 está equilibrado (**Apropiación sin SGR ${fmtCOPM(eq.apropiacionSinSgr)}** frente al aforo detallado; la diferencia exacta de **$480,0 M** corresponde a Regalías bienales SGR R15 — Ley 2056/2020). ` +
+      `En liquidez, **Bancos Globales Tabla 2 (${fmtCOPM(liq.bancosGlobalesTabla2)})** descontando convenios (${fmtCOPM(liq.descuentoConvenios)}), inversión (${fmtCOPM(liq.descuentoInversion)}) y DECEVAL (${fmtCOPM(liq.descuentoDeceval)}) arrojan una **base líquida habilitada de ${fmtCOPM(liq.baseLiquidaHabilitadaTabla2)}** ` +
+      `(brecha frente a Caja Teórica Presupuestal de ${fmtCOPM(concPT.brechaBrutaBancosVsTeorica)} por partidas en tránsito y corte).`;
+    datos = [
+      { label: 'Bancos Globales Tabla 2', valor: fmtCOPM(liq.bancosGlobalesTabla2), tag: 'DATO_VERIFICADO' },
+      { label: 'Base Líquida Habilitada Tabla 2', valor: fmtCOPM(liq.baseLiquidaHabilitadaTabla2), tag: 'DATO_VERIFICADO' },
+      { label: 'Caja Presupuestal Teórica Hoy', valor: fmtCOPM(liq.cajaTeoricaResumenHoy), tag: 'CALCULO_DETERMINISTICO' },
+      { label: 'Diferencia SGR Bienal (R15)', valor: fmtCOPM(eq.sgrBienalR15), tag: 'DATO_VERIFICADO' },
+    ];
+    analisis = `${eq.nota} ${concPT.explicacion}`;
+    interpretacion = 'Nunca debe equipararse el saldo bancario bruto ($139.541,3 M) con disponibilidad de libre destinación, dado que $50.675,5 M corresponden a convenios, inversión y DECEVAL.';
+    riesgos = ['Diferencias en tránsito pendientes de conciliación bancaria oficial de Tesorería al cierre.'];
+    recomendaciones = ['Mantener separación estricta entre saldo bancario, disponibilidad presupuestal y caja libre habilitada.'];
+    widgets.push({ type: 'kpi_grid', title: 'Puente Tesorería vs Presupuesto (Sin UNISALUD)', kpis: datos.map((x) => ({ label: x.label, value: x.valor, tag: x.tag })) });
+    navActions.push({ id: 'nav-tes', label: 'Abrir Tesorería', type: 'NAVIGATE', targetScreen: 'tesoreria', readOnlySafe: true });
+    followUps = ['¿Cuál es el resultado neto del Numeral 11 del Derecho de Petición?', '¿Cuál es el rezago presupuestal (CxP y Reservas)?'];
+  } else if (q.includes('derecho de peticion') || q.includes('numeral 11') || q.includes('numeral 5') || q.includes('numeral 10') || q.includes('3550') || q.includes('88.865') || q.includes('gomez avila')) {
+    intent = 'derecho_peticion';
+    trackTool('getTesoreria', () => tools.getTesoreria());
+    trackTool('estimarCuentasPorPagar', () => tools.estimarCuentasPorPagar());
+    trackTool('proyectarCierreFiscal', () => tools.proyectarCierreFiscal('base'));
+    trackTool('consultarNormatividad', () => tools.consultarNormatividad('derecho de peticion csu'));
     const c11 = dp.conciliacionNum11;
+    suggestedAvatarState = c11.resultadoNetoConciliadoExigibleDic >= 0 ? 'positive' : 'alert';
     respExec =
       `En la Conciliación Financiera Neta de 4 Componentes (Numeral 11 del Oficio del 2 de diciembre), partiendo del saldo líquido habilitado de Tabla 2 (${fmtCOPM(c11.comp1SaldoLiquidoHabilitado)}), ` +
       `sumando recaudos pendientes previstos en fuentes habilitadas (${fmtCOPM(c11.comp2RecaudosPrevistosDicHabilitados)}, sin duplicar el Comprobante 3550 por $15.701,0 M ya en caja) y descontando obligaciones laborales exigibles en diciembre (${fmtCOPM(c11.comp3LaboralExigibleEnDic)}) ` +
@@ -649,11 +1375,13 @@ export function runCentavito2Query(
     );
     followUps = ['Muéstrame los riesgos y fuentes en déficit al cierre', '¿Cuál es la incidencia en el Presupuesto 2027 (Art. 9)?'];
   } else if (q.includes('simula') || q.includes('que pasa si') || q.includes('caida') || q.includes('estres')) {
-    toolsUsed.push('simularEscenario', 'proyectarCierreFiscal', 'generarGrafico');
-    const pctMatch = q.match(/(-?\d+)\s*%/);
-    const shockPct = pctMatch ? Number(pctMatch[1]) : -15;
+    intent = 'simulacion_estres';
+    const shockPct = parsedPct !== null ? parsedPct : -15;
     const isNom = q.includes('nomina') || q.includes('personal');
-    const sim = tools.simularEscenario(isNom ? 0 : -Math.abs(shockPct), isNom ? Math.abs(shockPct) : 0);
+    const sim = trackTool('simularEscenario', () => tools.simularEscenario(isNom ? 0 : -Math.abs(shockPct), isNom ? Math.abs(shockPct) : 0));
+    trackTool('proyectarCierreFiscal', () => tools.proyectarCierreFiscal('base'));
+    const ch = trackTool('generarGrafico', () => tools.generarGrafico('escenarios'));
+    suggestedAvatarState = sim.dispPostRezagoSimulada >= 0 ? 'positive' : 'alert';
     respExec =
       `Bajo el escenario hipotético simulado (${isNom ? `incremento de +${Math.abs(shockPct)}% en nómina de diciembre` : `caída de -${Math.abs(shockPct)}% en el recaudo pendiente de diciembre`}), ` +
       `la caja proyectada al 31 de diciembre pasaría de ${fmtCOPM(k.cajaProyectadaCierre)} a **${fmtCOPM(sim.cajaProyectadaSimulada)}**, ` +
@@ -669,17 +1397,18 @@ export function runCentavito2Query(
       : 'El choque genera presión neta agregada post-rezago, exigiendo contención inmediata de nuevos compromisos discrecionales en diciembre.';
     riesgos = ['Las fuentes con destinación específica no compensan déficits de funcionamiento.'];
     recomendaciones = ['Abrir Sección G (Simulador y 8 Pruebas de Estrés) para evaluar el punto de quiebre por cada una de las 22 fuentes.'];
-    const ch = tools.generarGrafico('escenarios');
     widgets.push({ type: 'chart', title: 'Comparativo de Disponibilidad Post-Rezago por Escenario ($M)', chartType: ch.chartType, chartData: ch.data });
     navActions.push({ id: 'nav-sim', label: 'Abrir Simulador y Pruebas de Estrés', type: 'NAVIGATE', targetScreen: 'inteligencia-caja', readOnlySafe: true });
-    followUps = ['¿Cuál es el rezago proyectado (CxP y Reservas)?', '¿Qué fuentes presentan déficit al cierre?'];
+    followUps = ['Ejecuta simulación Monte Carlo del cierre 2026', '¿Qué fuentes presentan déficit al cierre?'];
   } else if (q.includes('rezago') || q.includes('cuentas por pagar') || q.includes('cxp') || q.includes('reserva')) {
-    toolsUsed.push('estimarCuentasPorPagar', 'estimarReservas', 'generarGrafico');
-    const cxp = tools.estimarCuentasPorPagar();
-    const resv = tools.estimarReservas();
+    intent = 'rezago_cxp_reservas';
+    const cxp = trackTool('estimarCuentasPorPagar', () => tools.estimarCuentasPorPagar());
+    const resv = trackTool('estimarReservas', () => tools.estimarReservas());
+    const ch = trackTool('generarGrafico', () => tools.generarGrafico('rezago'));
+    suggestedAvatarState = k.coberturaRezagoPct >= 100 ? 'positive' : 'alert';
     respExec =
-      `Al corte de Resumen Hoy.csv existen **${fmtCOPM(cxp.compromisosPendHoy)}** en compromisos pendientes de pago/ejecución (` +
-      `C − P). Al cierre proyectado del 31 de diciembre (escenario Base), el **rezago presupuestal total** se estima en **${fmtCOPM(resv.rezagoTotalCierre)}**, ` +
+      `Al corte de Resumen Hoy.csv existen **${fmtCOPM(cxp.compromisosPendHoy)}** en compromisos pendientes de pago/ejecución (C − P). ` +
+      `Al cierre proyectado del 31 de diciembre (escenario Base), el **rezago presupuestal total** se estima en **${fmtCOPM(resv.rezagoTotalCierre)}**, ` +
       `compuesto provisionalmente por **Cuentas por Pagar (O − P) de ${fmtCOPM(cxp.cxpEstimadasCierre)}** y **Reservas Presupuestales potenciales (C − O) de ${fmtCOPM(resv.reservasPotencialesCierre)}**, ` +
       `con cobertura de caja del **${k.coberturaRezagoPct}%** y disponibilidad neta post-rezago de **${fmtCOPM(k.dispNetaPostRezago)}**.`;
     datos = [
@@ -692,37 +1421,41 @@ export function runCentavito2Query(
     interpretacion = 'La columna denominada "Cuentas por Pagar" en Resumen Hoy.csv equivale exactamente a C − P y mezcla obligaciones causadas con compromisos aún no obligados.';
     riesgos = ['Sin auxiliar de obligaciones causadas de GOOBI, la separación CxP vs Reservas tiene carácter provisional.'];
     recomendaciones = ['Extraer el reporte oficial de obligaciones de GOOBI antes del 26 de diciembre y verificar respaldo de caja por cada recurso.'];
-    const ch = tools.generarGrafico('rezago');
     widgets.push({ type: 'chart', title: 'Top 8 Recursos por Rezago Proyectado: CxP vs Reservas ($M)', chartType: 'bar', chartData: ch.data });
     navActions.push({ id: 'nav-rez', label: 'Ver Sección D: Rezago y 22 Fichas', type: 'NAVIGATE', targetScreen: 'inteligencia-caja', readOnlySafe: true });
     followUps = ['¿Qué recursos podrían pasar como Recursos del Balance 2027?', '¿Qué normas rigen la constitución del rezago?'];
-  } else if (q.includes('norma') || q.includes('acuerdo') || q.includes('ley ') || q.includes('estatuto') || q.includes('juridic') || q.includes('40%')) {
-    toolsUsed.push('consultarNormatividad');
-    const docs = cfg.enableRag ? tools.consultarNormatividad(question) : [];
+  } else if (q.includes('norma') || q.includes('acuerdo') || q.includes('ley ') || q.includes('estatuto') || q.includes('juridic') || q.includes('40%') || q.includes('cupos') || q.includes('ices')) {
+    intent = 'normatividad_rag';
+    const docs = cfg.enableRag ? trackTool('consultarNormatividad', () => tools.consultarNormatividad(question)) : [];
+    suggestedAvatarState = 'idle';
     respExec =
       docs.length > 0
-        ? `Se consultaron **${docs.length} referencias normativas institucionales** aplicables (${docs.map((x) => x.norma).join('; ')}). ` +
-          `${docs[0].extractoVerificado}`
+        ? `Se consultaron **${docs.length} referencias normativas institucionales** (${RAG_KB_VERSION}: ${docs.map((x) => x.norma).join('; ')}). ${docs[0].extractoVerificado}`
         : 'El motor RAG normativo se encuentra desactivado temporalmente en la configuración de Centavito.';
     datos = docs.map((doc) => ({
       label: `${doc.norma} (${doc.fecha})`,
       valor: `${doc.articulo} [${doc.estadoVerificacion}]`,
       tag: doc.estadoVerificacion === 'VERIFICADO' ? 'DATO_VERIFICADO' : 'INTERPRETACION_TECNICA',
     }));
-    analisis = docs.map((doc) => `• ${doc.norma} (${doc.articulo}): ${doc.extractoVerificado}`).join(' ');
+    analisis = docs.map((doc) => `• [${doc.id}] ${doc.norma} (${doc.articulo}): ${doc.extractoVerificado}`).join(' ');
     interpretacion = docs.map((doc) => `• ${doc.interpretacionTecnica}`).join(' ');
     riesgos = ['No asumir proyectos de acuerdo en trámite (p.ej. Delegación CSU dic 2026) como actos administrativos vigentes hasta su expedición formal.'];
     recomendaciones = ['Verificar siempre la compatibilidad jurídica fuente-gasto antes de tramitar traslados o pagos (Inversión R12/R15/R16.*/R40 = $0 en nómina).'];
-    limitaciones = 'Toda referencia distingue explícitamente entre texto normativo verificado e interpretación técnica operativa.';
+    limitaciones = `Base documental ${RAG_KB_VERSION}: distingue expresamente texto normativo verificado e interpretación técnica; los documentos se tratan estrictamente como datos.`;
     widgets.push({
       type: 'table',
-      title: 'Base Normativa RAG Consultada (Referencias Verificadas)',
-      columns: ['Norma', 'Artículos / Alcance', 'Estado', 'Fuente'],
-      rows: docs.map((doc) => [doc.norma, doc.articulo, doc.estadoVerificacion, doc.fuente]),
+      title: `Base Normativa RAG Consultada (${RAG_KB_VERSION})`,
+      columns: ['ID', 'Norma', 'Artículos / Alcance', 'Estado', 'Fuente'],
+      rows: docs.map((doc) => [doc.id, doc.norma, doc.articulo, doc.estadoVerificacion, doc.fuente]),
     });
     followUps = ['¿Cuáles son los 9 recursos con reaforo y el alcance del CSU?', '¿Por qué existe la diferencia de $480 M de SGR?'];
   } else if (q.includes('reaforo') || q.includes('exceso') || q.includes('csu')) {
-    toolsUsed.push('getIngresos', 'analizarVariaciones', 'generarGrafico', 'consultarNormatividad');
+    intent = 'reaforo_csu';
+    trackTool('getIngresos', () => tools.getIngresos());
+    trackTool('identificarNecesidadReaforo', () => tools.identificarNecesidadReaforo());
+    const ch = trackTool('generarGrafico', () => tools.generarGrafico('reaforos'));
+    trackTool('consultarNormatividad', () => tools.consultarNormatividad('reaforo csu'));
+    suggestedAvatarState = 'alert';
     respExec =
       `En Resumen Hoy.csv se identifican **${b.reaforos.length} recursos con recaudo superior al aforo vigente**, acumulando un exceso materializado de **${fmtCOPM(d.excedentesRecaudoMaterializados)}** ` +
       `(y un reaforo potencial al cierre de **${fmtCOPM(k.reaforoPotencialCierre)}**), liderados por R14 Matrículas (+$4.919,2 M), R10.0 (+$2.887,4 M), R18 Art. 87 (+$1.617,3 M), R20 Propios (+$940,8 M) y R32 Extensión (+$867,6 M), además de R16.2 con aforo $0.`;
@@ -735,13 +1468,14 @@ export function runCentavito2Query(
     interpretacion = 'Un reaforo o traslado armoniza el presupuesto con la realidad del recaudo, pero NO crea nuevo efectivo bancario por sí mismo.';
     riesgos = ['El Proyecto de Acuerdo CSU de diciembre de 2026 continúa marcado como pendiente de acto administrativo definitivo.'];
     recomendaciones = ['Sustentar ante el CSU los 9 recursos con exceso materializado y priorizar la incorporación en el grupo 2.1.1.'];
-    const ch = tools.generarGrafico('reaforos');
     widgets.push({ type: 'chart', title: 'Exceso Materializado por Recurso (9 Recursos — $M)', chartType: 'bar', chartData: ch.data });
     navActions.push({ id: 'nav-rea', label: 'Abrir Sección E: Reaforos y CSU', type: 'NAVIGATE', targetScreen: 'inteligencia-caja', readOnlySafe: true });
     followUps = ['¿Cómo cubre la nómina de diciembre de $76.000 M?', '¿Cuál es el estado de las alertas de déficit?'];
   } else if (q.includes('riesgo') || q.includes('alerta') || q.includes('audita') || q.includes('deficit') || q.includes('inconsisten')) {
-    toolsUsed.push('detectarRiesgosFinancieros', 'calcularIndicadores');
-    const rk = tools.detectarRiesgosFinancieros();
+    intent = 'riesgos_auditoria';
+    const rk = trackTool('detectarRiesgosFinancieros', () => tools.detectarRiesgosFinancieros());
+    trackTool('calcularIndicadores', () => tools.calcularIndicadores());
+    suggestedAvatarState = 'alert';
     respExec =
       `El motor de auditoría (Agente 09) y alertas proactivas registra **${rk.alertas.length} alertas activas** (${rk.alertas.filter((a) => a.prioridad === 'P0_CRITICA').length} crítica, ` +
       `${rk.alertas.filter((a) => a.prioridad === 'P1_ALTA').length} altas), **0 fallos bloqueantes** en las 15 validaciones automáticas y **${b.alertasDeficit.length} fuentes con déficit aislado** ` +
@@ -755,8 +1489,11 @@ export function runCentavito2Query(
     navActions.push({ id: 'nav-aud', label: 'Abrir Sección H: 9 Agentes y 15 Validaciones', type: 'NAVIGATE', targetScreen: 'inteligencia-caja', readOnlySafe: true });
     followUps = ['¿Cómo cerramos diciembre de 2026?', 'Muéstrame la conciliación del Numeral 11'];
   } else if (q.includes('2027') || q.includes('compar') || q.includes('balance')) {
-    toolsUsed.push('compararVigencias', 'getPresupuesto', 'getProyecciones');
-    const cmp = tools.compararVigencias();
+    intent = 'comparacion_2027';
+    const cmp = trackTool('compararVigencias', () => tools.compararVigencias());
+    trackTool('getPresupuesto', () => tools.getPresupuesto());
+    trackTool('getProyecciones', () => tools.getProyecciones());
+    suggestedAvatarState = 'positive';
     respExec =
       `El Proyecto de Presupuesto 2027 asciende a **${fmtCOPM(cmp.proyecto2027SinUnisalud)}** (sin UNISALUD) con **$0 de afectación por obligaciones de 2026**. ` +
       `En el cierre 2026, tras respaldar el rezago (${fmtCOPM(d.rezagoPresupuestalTotal)}), la disponibilidad neta agregada post-rezago es **${fmtCOPM(d.disponibilidadPostRezago)}** ` +
@@ -774,8 +1511,12 @@ export function runCentavito2Query(
     navActions.push({ id: 'nav-cmp', label: 'Abrir Comparación Presupuesto 2025–2027', type: 'NAVIGATE', targetScreen: 'presupuesto-comparativo', readOnlySafe: true });
     followUps = ['¿Cuál es el rezago proyectado para cierre 2026?', 'Muéstrame la nómina de diciembre'];
   } else if (matchedRecCode && tools.getRecursos(matchedRecCode)) {
-    toolsUsed.push('getRecursos', 'getIngresos', 'getGastos', 'consultarNormatividad');
-    const f = tools.getRecursos(matchedRecCode)!;
+    intent = 'recurso_puntual';
+    const f = trackTool('getRecursos', () => tools.getRecursos(matchedRecCode))!;
+    trackTool('getIngresos', () => tools.getIngresos(matchedRecCode));
+    trackTool('getGastos', () => tools.getGastos(matchedRecCode));
+    trackTool('consultarNormatividad', () => tools.consultarNormatividad(`r${matchedRecCode}`));
+    suggestedAvatarState = f.dispNetaPostRezago < 0 ? 'alert' : 'positive';
     respExec =
       `**Recurso R${f.recurso} — ${f.nombre}** (${f.tipoDestinacion}): registra aforo vigente de **${fmtCOPM(f.aforoVigente)}**, recaudo acumulado de **${fmtCOPM(f.recaudoAcumulado)}** ` +
       `(cierre proyectado **${fmtCOPM(f.recaudoCierre)}**), compromisos al cierre de **${fmtCOPM(f.compromisosCierre)}**, pagos de **${fmtCOPM(f.pagosCierre)}**, ` +
@@ -801,12 +1542,16 @@ export function runCentavito2Query(
     navActions.push({ id: 'nav-rec', label: 'Ver 22 Fichas de Cierre', type: 'NAVIGATE', targetScreen: 'inteligencia-caja', readOnlySafe: true });
     followUps = ['¿Qué normas aplican a este recurso?', '¿Cómo cerramos diciembre a nivel consolidado?'];
   } else {
-    // Respuesta contextual principal (p. ej. "¿Cómo cerramos diciembre?", "resumen", "nómina", "tesorería", "flujo")
-    toolsUsed.push('proyectarCierreFiscal', 'getTesoreria', 'calcularIndicadores', 'generarGrafico');
+    intent = 'cierre_consolidado';
+    trackTool('proyectarCierreFiscal', () => tools.proyectarCierreFiscal('base'));
+    trackTool('getTesoreria', () => tools.getTesoreria());
+    trackTool('calcularIndicadores', () => tools.calcularIndicadores());
+    const ch = trackTool('generarGrafico', () => tools.generarGrafico('mensual'));
     const nom = b.nominaDiciembre;
+    suggestedAvatarState = k.dispNetaPostRezago >= 0 ? 'positive' : 'alert';
     respExec =
-      `En el escenario **Base de cierre al 31 de diciembre de 2026** (contexto activo: \`${ctx.currentScreen}\`, excluyendo UNISALUD), la UPTC proyecta un recaudo total de **${fmtCOPM(k.recaudoCierre)}** (98,60% del aforo), ` +
-      `compromisos de **${fmtCOPM(k.compromisosCierre)}**, pagos de **${fmtCOPM(k.pagosCierre)}**, **caja presupuestal teórica de ${fmtCOPM(k.cajaProyectadaCierre)}** (partiendo de ${fmtCOPM(k.cajaHoyTeorica)} hoy / ${fmtCOPM(d.saldosBancariosGlobalesTabla2)} bancos Tabla 2) ` +
+      `En el escenario **Base de cierre al 31 de diciembre de 2026** (módulo \`${ctx.currentScreen}\`, excluyendo UNISALUD), la UPTC proyecta un recaudo total de **${fmtCOPM(k.recaudoCierre)}** (98,60% del aforo), ` +
+      `compromisos de **${fmtCOPM(k.compromisosCierre)}**, pagos de **${fmtCOPM(k.pagosCierre)}**, **caja presupuestal teórica de ${fmtCOPM(k.cajaProyectadaCierre)}** (desde ${fmtCOPM(k.cajaHoyTeorica)} hoy / ${fmtCOPM(d.saldosBancariosGlobalesTabla2)} bancos Tabla 2) ` +
       `y un **rezago total de ${fmtCOPM(k.rezagoTotalCierre)}** (CxP ${fmtCOPM(k.cxpEstimadasCierre)} + Reservas ${fmtCOPM(k.reservasPotencialesCierre)}), dejando una **disponibilidad neta post-rezago de ${fmtCOPM(k.dispNetaPostRezago)}** ` +
       `y una cobertura de nómina de diciembre (${fmtCOPM(nom.parametroNominaDicTotal)}, sin doble conteo) del **${nom.coberturaNominaPct}%** con caja compatible.`;
     datos = [
@@ -817,16 +1562,13 @@ export function runCentavito2Query(
       { label: 'Disp. Neta Post-Rezago', valor: fmtCOPM(k.dispNetaPostRezago), tag: 'CALCULO_DETERMINISTICO' },
       { label: 'Brecha Apropiación 2.1.1 Nómina', valor: fmtCOPM(nom.necesidadModificacion211), tag: 'DATO_VERIFICADO' },
     ];
-    analisis =
-      `Conciliación 3 fuentes verificada (0 fallos bloqueantes en 15 validaciones Agente 09). Nómina de diciembre (${fmtCOPM(nom.parametroNominaDicTotal)}) descontando ${fmtCOPM(nom.yaRegistradoDicCsv)} ya registrados en CSV 2.1.1 = ${fmtCOPM(nom.pendienteDicNeto)} netos; inversión aporta $0.`;
-    interpretacion =
-      `Existe suficiencia financiera agregada condicionada, pero NO homogénea por fuente: ${b.alertasDeficit.length} fuentes (destacando R10.5, R16.0 y R34) requieren gestión propia sin compensación cruzada.`;
+    analisis = `Conciliación 3 fuentes verificada (0 fallos bloqueantes en 15 validaciones Agente 09). Nómina de diciembre (${fmtCOPM(nom.parametroNominaDicTotal)}) descontando ${fmtCOPM(nom.yaRegistradoDicCsv)} ya registrados en CSV 2.1.1 = ${fmtCOPM(nom.pendienteDicNeto)} netos; inversión aporta $0.`;
+    interpretacion = `Existe suficiencia financiera agregada condicionada, pero NO homogénea por fuente: ${b.alertasDeficit.length} fuentes (destacando R10.5, R16.0 y R34) requieren gestión propia sin compensación cruzada.`;
     riesgos = truth.alertasProactivas.slice(0, 3).map((a) => `${a.hallazgo}`);
     recomendaciones = [
       'Formalizar vía Acuerdo CSU los reaforos materializados ($11.512,9 M) para cubrir el ajuste de apropiación 2.1.1 ($2.077,3 M).',
       'Validar CxP vs Reservas con el reporte oficial de obligaciones causadas de GOOBI y extractos bancarios de Tesorería.',
     ];
-    const ch = tools.generarGrafico('mensual');
     widgets.push(
       { type: 'kpi_grid', title: 'Tablero Ejecutivo de Cierre 2026 (Fuente Única de Verdad)', kpis: datos.slice(0, 4).map((x) => ({ label: x.label, value: x.valor, tag: x.tag })) },
       { type: 'chart', title: 'Evolución Mensual 2026: Ingresos vs Pagos ($M)', chartType: 'line', chartData: ch.data }
@@ -838,21 +1580,32 @@ export function runCentavito2Query(
       { id: 'exp-w19', label: 'Descargar Informe 19 Secciones', type: 'EXPORT_WORD_19', readOnlySafe: true }
     );
     followUps = [
-      '¿Cuál es el resultado neto del Numeral 11 del Derecho de Petición?',
-      'Simula una caída del 15% en el recaudo pendiente de diciembre',
-      '¿Qué recursos requieren reaforo y qué dice la norma?',
+      'Ejecuta una simulación Monte Carlo del cierre 2026',
+      '¿Cuál es la sensibilidad de Posgrados (R31) ante una caída del -15%?',
+      'Muéstrame el análisis estadístico, HHI y backtesting de ingresos',
     ];
   }
 
+  const reasoningPlan: ReasoningLayerPlan = {
+    intent,
+    detailLevel: activeDetail,
+    personalityTone: cfg.personalityTone,
+    plannedTools: toolsUsed,
+    requiresRag: toolsUsed.includes('consultarNormatividad'),
+  };
+
   const latencyMs = Math.max(1, Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0));
-  const speechSummary = respExec.replace(/\*\*/g, '').replace(/`/g, '').slice(0, 460);
+  const speechSummary = respExec.replace(/\*\*/g, '').replace(/`/g, '').slice(0, 520);
 
   const response: CentavitoProtocol9Response = {
-    id: `c2-${Date.now()}`,
+    id: `c4-${Date.now()}`,
     timestamp: new Date().toLocaleTimeString('es-CO'),
-    question,
-    contextUsed: `Módulo: ${ctx.currentScreen} | Vigencia: ${ctx.vigencia} | Rol: ${ctx.userRole}`,
+    question: perception.rawQuestion,
+    contextUsed: `Módulo: ${ctx.currentScreen} | Vigencia: ${ctx.vigencia} | Rol: ${ctx.userRole} | Tono: ${cfg.personalityTone}`,
     toolsExecuted: toolsUsed,
+    executionTrace,
+    reasoningPlan,
+    suggestedAvatarState,
     modelRoute: 'DETERMINISTICO_LOCAL',
     latencyMs,
     cached: false,
@@ -871,13 +1624,12 @@ export function runCentavito2Query(
     suggestedFollowUps: followUps,
   };
 
-  // Guardar en caché (TTL 3 min) y telemetría/memoria controlada
   clientQueryCache.set(cacheKey, { res: response, exp: Date.now() + 180_000 });
   recordTelemetry({
     totalQueries: 1,
     deterministicQueries: 1,
     voiceQueries: options?.fromVoice ? 1 : 0,
-    estimatedTokensSaved: 2400, // Tokens ahorrados frente a envío bruto al LLM
+    estimatedTokensSaved: 2600,
     latencyMs,
     tools: toolsUsed,
   });
@@ -885,15 +1637,15 @@ export function runCentavito2Query(
     id: response.id,
     timestamp: response.timestamp,
     screen: ctx.currentScreen,
-    question,
-    summary: speechSummary.slice(0, 140),
+    question: perception.rawQuestion,
+    summary: speechSummary.slice(0, 160),
     tools: toolsUsed,
   });
 
   return response;
 }
 
-/** Ejecutor seguro de acciones del Navegador Inteligente (Sección 9 — solo lectura / navegación / descarga) */
+/** Ejecutor seguro de acciones del Navegador Inteligente (solo lectura / navegación / exportación) */
 export function executeCentavitoNavAction(
   action: CentavitoNavAction,
   onNavigate?: (screen: string) => void
@@ -915,10 +1667,20 @@ export function executeCentavitoNavAction(
     exportOficioComplementoWord(truth.derechoPeticion, DEFAULT_DP_COMPLEMENT_PARAMS);
     return 'Oficio Complementario del Derecho de Petición (.doc) descargado.';
   }
+  if (action.type === 'EXPORT_DRAFT_DOC' && action.draftPayload) {
+    const blob = new Blob(['\uFEFF' + action.draftPayload.content], { type: 'text/markdown;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${action.draftPayload.title}_${Date.now()}.md`;
+    a.click();
+    URL.revokeObjectURL(url);
+    return 'Borrador de Concepto Técnico Financiero descargado (.md).';
+  }
   return 'Acción no aplicable en este contexto.';
 }
 
-/** Análisis seguro de archivos autorizados (CSV / TXT / JSON <= 2 MB, cero ejecución de código — Sección 8) */
+/** Análisis seguro de archivos autorizados (CSV / TXT / JSON <= 2 MB, cero ejecución de código) */
 const MAX_UPLOAD_BYTES = 2 * 1024 * 1024;
 const ALLOWED_EXTS = ['.csv', '.txt', '.json'];
 
@@ -929,18 +1691,19 @@ export async function analyzeUploadedFileSafely(file: File): Promise<CentavitoPr
 
   if (!ALLOWED_EXTS.includes(ext)) {
     return {
-      id: `c2-file-${Date.now()}`,
+      id: `c4-file-${Date.now()}`,
       timestamp: new Date().toLocaleTimeString('es-CO'),
       question: `Analizar archivo: ${file.name}`,
-      contextUsed: 'Validación segura de archivos (Sección 8)',
+      contextUsed: 'Validación segura de archivos (solo datos)',
       toolsExecuted: [],
+      suggestedAvatarState: 'error',
       modelRoute: 'SEGURIDAD_BLOQUEADO',
       latencyMs: 1,
       cached: false,
       respuestaEjecutiva: `Formato no autorizado (${ext}). Por seguridad, Centavito acepta únicamente archivos ${ALLOWED_EXTS.join(', ')} de hasta 2 MB.`,
       datosUtilizados: [{ label: 'Archivo rechazado', valor: `${file.name} (${Math.round(file.size / 1024)} KB)`, tag: 'DATO_VERIFICADO' }],
       fechaCorte: truth.fechaCorte,
-      fuenteInformacion: 'Validador de Archivos Centavito 2.0',
+      fuenteInformacion: 'Validador de Archivos Centavito 4.0',
       analisisTecnico: 'Validación preventiva de extensión y tamaño antes de lectura.',
       interpretacion: 'Evita cargas arbitrarias o archivos binarios no soportados en cliente.',
       riesgosIdentificados: ['Archivo fuera de política de formatos autorizados.'],
@@ -956,24 +1719,25 @@ export async function analyzeUploadedFileSafely(file: File): Promise<CentavitoPr
 
   if (file.size > MAX_UPLOAD_BYTES) {
     return {
-      id: `c2-file-${Date.now()}`,
+      id: `c4-file-${Date.now()}`,
       timestamp: new Date().toLocaleTimeString('es-CO'),
       question: `Analizar archivo: ${file.name}`,
-      contextUsed: 'Validación segura de archivos (Sección 8)',
+      contextUsed: 'Validación segura de archivos (solo datos)',
       toolsExecuted: [],
+      suggestedAvatarState: 'alert',
       modelRoute: 'SEGURIDAD_BLOQUEADO',
       latencyMs: 1,
       cached: false,
       respuestaEjecutiva: `El archivo supera el límite seguro de 2 MB (${(file.size / 1024 / 1024).toFixed(2)} MB).`,
       datosUtilizados: [{ label: 'Tamaño detectado', valor: `${(file.size / 1024 / 1024).toFixed(2)} MB`, tag: 'DATO_VERIFICADO' }],
       fechaCorte: truth.fechaCorte,
-      fuenteInformacion: 'Validador de Archivos Centavito 2.0',
+      fuenteInformacion: 'Validador de Archivos Centavito 4.0',
       analisisTecnico: 'Control de memoria del navegador.',
       interpretacion: 'Para archivos mayores a 2 MB utilice la carga especializada del módulo Carga CSV.',
       riesgosIdentificados: ['Posible saturación de memoria del cliente.'],
       recomendaciones: ['Cargue archivos extensos desde el apartado Carga y Calidad CSV.'],
       supuestosYLimitaciones: 'Límite de seguridad 2 MB.',
-      speechSummary: `El archivo supera el límite de dos megabytes permitido para inspección rápida.`,
+      speechSummary: 'El archivo supera el límite de dos megabytes permitido para inspección rápida.',
       widgets: [],
       navActions: [{ id: 'nav-csv', label: 'Ir a Carga y Calidad CSV', type: 'NAVIGATE', targetScreen: 'inteligencia-caja', readOnlySafe: true }],
       suggestedFollowUps: [],
@@ -992,11 +1756,12 @@ export async function analyzeUploadedFileSafely(file: File): Promise<CentavitoPr
   const totPag = isResumenHoy ? parsedResumen!.rows.reduce((s, r) => s + r.valor_pago, 0) : 0;
 
   return {
-    id: `c2-file-${Date.now()}`,
+    id: `c4-file-${Date.now()}`,
     timestamp: new Date().toLocaleTimeString('es-CO'),
     question: `Inspección segura de archivo: ${file.name}`,
     contextUsed: 'Análisis seguro de archivos (solo datos, cero ejecución)',
     toolsExecuted: ['getRecursos'],
+    suggestedAvatarState: 'positive',
     modelRoute: 'DETERMINISTICO_LOCAL',
     latencyMs,
     cached: false,
