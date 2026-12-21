@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { cn } from '../lib/utils';
 import {
   LayoutDashboard,
@@ -19,104 +19,231 @@ import {
   Clock,
   Scale,
   BrainCircuit,
-  FileCheck2
+  FileCheck2,
+  Calendar,
+  Sparkles,
+  TrendingUp,
+  PanelLeftClose,
+  PanelLeftOpen,
+  X,
 } from 'lucide-react';
+
+export interface NavItemDef {
+  screen: string;
+  label: string;
+  group: string;
+  icon: any;
+}
+
+export const NAV_GROUPS: { title: string; items: NavItemDef[] }[] = [
+  {
+    title: 'Ejecutivo & Caja',
+    items: [
+      { screen: 'dashboard', label: 'Tablero', group: 'Ejecutivo & Caja', icon: LayoutDashboard },
+      { screen: 'inteligencia-caja', label: 'Inteligencia de Caja', group: 'Ejecutivo & Caja', icon: BrainCircuit },
+      { screen: 'caja-hoy', label: 'Informe de Caja', group: 'Ejecutivo & Caja', icon: Banknote },
+      { screen: 'cashflow', label: 'Flujo de Caja', group: 'Ejecutivo & Caja', icon: Coins },
+      { screen: 'informe-flujo-caja', label: 'Informes Flujo', group: 'Ejecutivo & Caja', icon: FileCheck2 },
+    ],
+  },
+  {
+    title: 'Presupuesto & Proyección',
+    items: [
+      { screen: 'presupuesto', label: 'Presupuesto', group: 'Presupuesto & Proyección', icon: Landmark },
+      { screen: 'presupuesto-comparativo', label: 'Comparación 25–27', group: 'Presupuesto & Proyección', icon: Scale },
+      { screen: 'predictive', label: 'Proyección Financiera', group: 'Presupuesto & Proyección', icon: BarChart3 },
+      { screen: 'multiyear', label: 'Multivigencia', group: 'Presupuesto & Proyección', icon: TrendingUp },
+      { screen: 'poa', label: 'POA (Disponible)', group: 'Presupuesto & Proyección', icon: Layers },
+      { screen: 'historical', label: 'Histórico', group: 'Presupuesto & Proyección', icon: LineChart },
+    ],
+  },
+  {
+    title: 'Personal & Académico',
+    items: [
+      { screen: 'nomina', label: 'Nómina', group: 'Personal & Académico', icon: Users },
+      { screen: 'posgrados', label: 'Posgrados (R31)', group: 'Personal & Académico', icon: GraduationCap },
+      { screen: 'catedra', label: 'Horas Cátedra', group: 'Personal & Académico', icon: Clock },
+      { screen: 'budget', label: 'Costeo Programa', group: 'Personal & Académico', icon: Wallet },
+    ],
+  },
+  {
+    title: 'Informes & Planeación',
+    items: [
+      { screen: 'informe-gerencial', label: 'Informe Gerencial', group: 'Informes & Planeación', icon: Award },
+      { screen: 'insights', label: 'Insights IA', group: 'Informes & Planeación', icon: Sparkles },
+      { screen: 'reports', label: 'Reportes', group: 'Informes & Planeación', icon: FileText },
+      { screen: 'calendar', label: 'Calendario Fiscal', group: 'Informes & Planeación', icon: Calendar },
+    ],
+  },
+  {
+    title: 'Copiloto & Admin',
+    items: [
+      { screen: 'assistant', label: 'CENTAVITO IA', group: 'Copiloto & Admin', icon: Bot },
+      { screen: 'repository', label: 'Repositorio', group: 'Copiloto & Admin', icon: FolderOpen },
+      { screen: 'settings', label: 'Configuración', group: 'Copiloto & Admin', icon: Settings },
+    ],
+  },
+];
+
+export const NAV_ITEM_BY_SCREEN: Record<string, NavItemDef> = Object.fromEntries(
+  NAV_GROUPS.flatMap((g) => g.items).map((it) => [it.screen, it])
+);
 
 interface SidebarProps {
   currentScreen: string;
   onNavigate: (s: string) => void;
+  isPinned: boolean;
+  onTogglePin: () => void;
+  mobileOpen: boolean;
+  onCloseMobile: () => void;
 }
 
-export function Sidebar({ currentScreen, onNavigate }: SidebarProps) {
+export function Sidebar({
+  currentScreen,
+  onNavigate,
+  isPinned,
+  onTogglePin,
+  mobileOpen,
+  onCloseMobile,
+}: SidebarProps) {
   const [isHovered, setIsHovered] = useState(false);
-  const isThin = !isHovered;
+  const expanded = isPinned || isHovered || mobileOpen;
 
-  const getNavClasses = (screen: string) => {
-    const isActive = currentScreen === screen;
-    if (isThin) {
-      return cn(
-        'w-12 h-12 flex items-center justify-center rounded-xl transition-all',
-        isActive ? 'bg-primary-container text-on-primary-container shadow-[0_0_15px_rgba(255,204,41,0.3)]' : 'text-on-surface-variant hover:text-primary-container'
-      );
-    }
-    return cn(
-      'flex items-center gap-3 px-4 py-3 rounded-lg transition-all duration-200',
-      isActive
-        ? 'bg-primary-container text-on-primary-container font-bold shadow-[0_0_15px_rgba(255,204,41,0.3)]'
-        : 'text-on-surface-variant hover:text-primary-container hover:bg-white/5 font-medium'
-    );
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onCloseMobile();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [mobileOpen, onCloseMobile]);
+
+  const handleSelect = (screen: string) => {
+    onNavigate(screen);
+    if (mobileOpen) onCloseMobile();
   };
 
-  const IconWrapper = ({ icon: Icon, screen }: { icon: any, screen: string }) => (
-    <button onClick={() => onNavigate(screen)} className={getNavClasses(screen)}>
-      <Icon size={isThin ? 24 : 20} strokeWidth={currentScreen === screen ? 2.5 : 2} />
-      {!isThin && <span className="text-sm">
-        {screen === 'dashboard' ? 'Tablero' :
-         screen === 'caja-hoy' ? 'Informe de Caja' :
-         screen === 'inteligencia-caja' ? 'Inteligencia de Caja' :
-         screen === 'informe-flujo-caja' ? 'Informes → Flujo de Caja' :
-         screen === 'historical' ? 'Histórico' :
-         screen === 'nomina' ? 'Nómina' :
-         screen === 'posgrados' ? 'Posgrados' :
-         screen === 'catedra' ? 'Horas Cátedra' :
-         screen === 'predictive' ? 'Proyección Financiera' :
-         screen === 'cashflow' ? 'Flujo de Caja' :
-         screen === 'informe-gerencial' ? 'Informe Gerencial' :
-         screen === 'poa' ? 'POA (Disponible)' :
-         screen === 'presupuesto' ? 'Presupuesto' :
-         screen === 'presupuesto-comparativo' ? 'Comparación del Presupuesto' :
-         screen === 'budget' ? 'Costeo de Programa' :
-         screen === 'reports' ? 'Reportes' :
-         screen === 'repository' ? 'Repositorio' :
-         screen === 'assistant' ? 'CENTAVO' :
-         'Configuración'}
-      </span>}
-    </button>
-  );
-
   return (
-    <aside
-      onMouseEnter={() => setIsHovered(true)}
-      onMouseLeave={() => setIsHovered(false)}
-      className={cn(
-        'fixed left-0 top-0 h-full flex flex-col z-40 bg-surface-container-low/50 backdrop-blur-xl border-r border-white/5 transition-all duration-300',
-        isThin ? 'w-20 items-center py-4' : 'w-64 p-4'
+    <>
+      {/* Backdrop móvil */}
+      {mobileOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-black/65 backdrop-blur-sm md:hidden"
+          onClick={onCloseMobile}
+          aria-hidden="true"
+        />
       )}
-    >
-      <div className={cn('mb-10', isThin ? 'mt-0' : 'mt-4 px-2 flex items-center gap-3')} onClick={() => onNavigate('cover')}>
-        {isThin ? (
-           <img src="https://raw.githubusercontent.com/fabiancho0724/VAFI-Reporte-Financiero/7601e17bbde30e0381cc947ff62d9345b0ec3853/uptc-blanco%20(1).png" alt="UPTC Logo" className="w-10 h-10 object-contain mx-auto cursor-pointer hover:scale-110 transition-transform" />
-        ) : (
-          <>
-            <img src="https://raw.githubusercontent.com/fabiancho0724/VAFI-Reporte-Financiero/7601e17bbde30e0381cc947ff62d9345b0ec3853/uptc-blanco%20(1).png" alt="UPTC Logo" className="w-10 object-contain cursor-pointer hover:scale-110 transition-transform" />
-            <div className="cursor-pointer">
-              <h1 className="font-headline-lg text-lg text-primary-container leading-none">UPTC</h1>
-              <p className="font-label-sm text-[10px] uppercase tracking-widest text-on-surface-variant opacity-70">Admin Financiero</p>
-            </div>
-          </>
-        )}
-      </div>
 
-      <nav className={cn('flex flex-col', isThin ? 'gap-8 flex-1' : 'gap-1 px-2 flex-1')}>
-        <IconWrapper icon={LayoutDashboard} screen="dashboard" />
-        <IconWrapper icon={Banknote} screen="caja-hoy" />
-        <IconWrapper icon={BrainCircuit} screen="inteligencia-caja" />
-        <IconWrapper icon={FileCheck2} screen="informe-flujo-caja" />
-        <IconWrapper icon={LineChart} screen="historical" />
-        <IconWrapper icon={Users} screen="nomina" />
-        <IconWrapper icon={GraduationCap} screen="posgrados" />
-        <IconWrapper icon={Clock} screen="catedra" />
-        <IconWrapper icon={BarChart3} screen="predictive" />
-        <IconWrapper icon={Coins} screen="cashflow" />
-        <IconWrapper icon={Award} screen="informe-gerencial" />
-        <IconWrapper icon={Layers} screen="poa" />
-        <IconWrapper icon={Landmark} screen="presupuesto" />
-        <IconWrapper icon={Scale} screen="presupuesto-comparativo" />
-        <IconWrapper icon={Wallet} screen="budget" />
-        <IconWrapper icon={FileText} screen="reports" />
-        <IconWrapper icon={FolderOpen} screen="repository" />
-        <IconWrapper icon={Bot} screen="assistant" />
-      </nav>
-    </aside>
+      <aside
+        onMouseEnter={() => setIsHovered(true)}
+        onMouseLeave={() => setIsHovered(false)}
+        aria-label="Menú lateral de navegación VAFI"
+        className={cn(
+          'fixed left-0 top-0 h-full flex flex-col z-50 md:z-40 bg-surface-container-low/95 backdrop-blur-xl border-r border-white/10 transition-all duration-200 print:hidden',
+          mobileOpen ? 'translate-x-0 w-72 p-4 shadow-2xl' : '-translate-x-full md:translate-x-0',
+          !mobileOpen && (expanded ? 'md:w-64 md:p-4 md:shadow-2xl' : 'md:w-20 md:items-center md:py-4 md:px-2')
+        )}
+      >
+        {/* Marca institucional + control de fijado/cierre */}
+        <div
+          className={cn(
+            'mb-4 pb-3 border-b border-white/10 flex items-center shrink-0',
+            expanded ? 'justify-between px-1' : 'justify-center'
+          )}
+        >
+          <button
+            type="button"
+            onClick={() => handleSelect('cover')}
+            aria-label="Ir a portada institucional VAFI UPTC"
+            className="flex items-center gap-2.5 text-left cursor-pointer group"
+          >
+            <img
+              src="https://raw.githubusercontent.com/fabiancho0724/VAFI-Reporte-Financiero/7601e17bbde30e0381cc947ff62d9345b0ec3853/uptc-blanco%20(1).png"
+              alt="Logo UPTC"
+              className="w-9 h-9 object-contain group-hover:scale-105 transition-transform"
+            />
+            {expanded && (
+              <div>
+                <span className="block font-display font-extrabold text-base text-[#ffcc29] leading-none">
+                  VAFI 3.0
+                </span>
+                <span className="block font-mono text-[9px] uppercase tracking-widest text-on-surface-variant mt-0.5">
+                  UPTC Finanzas
+                </span>
+              </div>
+            )}
+          </button>
+
+          {expanded && (
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={onTogglePin}
+                aria-label={isPinned ? 'Contraer menú lateral' : 'Fijar menú lateral expandido'}
+                title={isPinned ? 'Contraer menú lateral' : 'Fijar menú lateral expandido'}
+                className="hidden md:flex p-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-on-surface-variant hover:text-white transition-colors cursor-pointer"
+              >
+                {isPinned ? <PanelLeftClose size={15} /> : <PanelLeftOpen size={15} />}
+              </button>
+              {mobileOpen && (
+                <button
+                  type="button"
+                  onClick={onCloseMobile}
+                  aria-label="Cerrar menú móvil"
+                  className="md:hidden p-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-on-surface-variant hover:text-white cursor-pointer"
+                >
+                  <X size={16} />
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Navegación agrupada */}
+        <nav aria-label="Módulos financieros VAFI" className="flex-1 overflow-y-auto custom-scrollbar space-y-4 pr-0.5">
+          {NAV_GROUPS.map((group) => (
+            <div key={group.title} className="space-y-1">
+              {expanded ? (
+                <p className="px-3 pt-1 pb-0.5 text-[10px] font-mono font-bold uppercase tracking-widest text-on-surface-variant/75">
+                  {group.title}
+                </p>
+              ) : (
+                <div className="w-8 h-px bg-white/10 mx-auto my-2" aria-hidden="true" />
+              )}
+
+              {group.items.map((item) => {
+                const Icon = item.icon;
+                const isActive =
+                  currentScreen === item.screen ||
+                  (item.screen === 'cashflow' && currentScreen === 'tesoreria');
+
+                return (
+                  <button
+                    key={item.screen}
+                    type="button"
+                    onClick={() => handleSelect(item.screen)}
+                    aria-label={item.label}
+                    aria-current={isActive ? 'page' : undefined}
+                    title={!expanded ? item.label : undefined}
+                    className={cn(
+                      'transition-all duration-150 cursor-pointer relative',
+                      expanded
+                        ? 'w-full flex items-center gap-3 px-3 py-2 rounded-xl text-left'
+                        : 'w-11 h-11 mx-auto flex items-center justify-center rounded-xl',
+                      isActive
+                        ? 'bg-[#ffcc29] text-black font-bold shadow-[0_0_16px_rgba(255,204,41,0.28)]'
+                        : 'text-on-surface-variant hover:text-white hover:bg-white/10 font-medium'
+                    )}
+                  >
+                    <Icon size={expanded ? 17 : 20} strokeWidth={isActive ? 2.5 : 2} className="shrink-0" />
+                    {expanded && <span className="text-xs truncate">{item.label}</span>}
+                  </button>
+                );
+              })}
+            </div>
+          ))}
+        </nav>
+      </aside>
+    </>
   );
 }

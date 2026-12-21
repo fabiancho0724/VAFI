@@ -390,5 +390,144 @@ class TestVafiGodModeAuditAndSecurity(unittest.TestCase):
             self.assertTrue(p.exists() and p.stat().st_size > 1000, f"Missing or empty: {rel}")
 
 
+class TestVafi3VisualFunctionalAudit(unittest.TestCase):
+    """Pruebas de auditoría visual, funcional, accesibilidad e integridad VAFI 3.0."""
+
+    def test_35_zero_broken_routes_across_app_and_nav(self):
+        import re
+        root = Path(__file__).resolve().parent.parent
+        app_txt = (root / "src/App.tsx").read_text(encoding="utf-8")
+        app_routes = set(re.findall(r"currentScreen\s*===\s*'([^']+)'", app_txt))
+
+        nav_targets = set()
+        for p in (root / "src").rglob("*.tsx"):
+            txt = p.read_text(encoding="utf-8")
+            nav_targets.update(re.findall(r"onNavigate\(\s*'([^']+)'\s*\)", txt))
+            if p.name == "CoverScreen.tsx":
+                nav_targets.update(re.findall(r"id:\s*'([^']+)'", txt))
+            if p.name == "Topnav.tsx":
+                nav_targets.update(re.findall(r"target:\s*'([^']+)'", txt))
+            if p.name == "Sidebar.tsx":
+                nav_targets.update(re.findall(r"screen:\s*'([^']+)'", txt))
+
+        broken = sorted(r for r in nav_targets if r not in app_routes)
+        self.assertEqual(broken, [], f"Rutas rotas detectadas: {broken}")
+
+    def test_36_zero_dead_buttons_and_zero_dead_hash_links(self):
+        import re
+        root = Path(__file__).resolve().parent.parent
+        dead_buttons = []
+        dead_links = []
+
+        for p in sorted((root / "src").rglob("*.tsx")):
+            txt = p.read_text(encoding="utf-8")
+            # Parser equilibrado de etiquetas <button ...> soportando llaves JSX anidadas (e.g. disabled={a > b})
+            i = 0
+            while True:
+                idx = txt.find("<button", i)
+                if idx == -1:
+                    break
+                nxt = txt[idx + 7 : idx + 8]
+                if nxt and not (nxt.isspace() or nxt in (">", "/")):
+                    i = idx + 7
+                    continue
+                j = idx + 7
+                depth = 0
+                in_quote = None
+                while j < len(txt):
+                    ch = txt[j]
+                    if in_quote:
+                        if ch == "\\" and j + 1 < len(txt):
+                            j += 2
+                            continue
+                        if ch == in_quote:
+                            in_quote = None
+                    else:
+                        if ch in ('"', "'", "`"):
+                            in_quote = ch
+                        elif ch == "{":
+                            depth += 1
+                        elif ch == "}":
+                            depth = max(0, depth - 1)
+                        elif ch == ">" and depth == 0:
+                            break
+                    j += 1
+                tag_str = txt[idx : j + 1]
+                has_handler = any(
+                    tok in tag_str
+                    for tok in ("onClick", "onMouseDown", 'type="submit"', "type='submit'", "...props")
+                )
+                if not has_handler:
+                    line = txt[:idx].count("\n") + 1
+                    dead_buttons.append(f"{p.relative_to(root)}:{line}")
+                i = j + 1
+
+            for m in re.finditer(r"<a\b([^>]*)>", txt, re.DOTALL):
+                attrs = m.group(1)
+                if re.search(r"href\s*=\s*['\"]#['\"]", attrs) and "onClick" not in attrs:
+                    line = txt[: m.start()].count("\n") + 1
+                    dead_links.append(f"{p.relative_to(root)}:{line}")
+
+        self.assertEqual(dead_buttons, [], f"Botones sin evento detectados: {dead_buttons}")
+        self.assertEqual(dead_links, [], f"Enlaces muertos href='#' detectados: {dead_links}")
+
+    def test_37_vafi3_design_system_light_mode_and_a11y(self):
+        root = Path(__file__).resolve().parent.parent
+        css = (root / "src/index.css").read_text(encoding="utf-8")
+        for token in [
+            "--vafi-positive:",
+            "--vafi-negative:",
+            "--vafi-warning:",
+            "--vafi-info:",
+            "--vafi-ai:",
+            'html[data-theme="light"]',
+            "prefers-reduced-motion",
+            ":focus-visible",
+            ".skip-link",
+        ]:
+            self.assertIn(token, css, f"Falta token/regla en index.css: {token}")
+
+        for ui_file in ["KpiCard.tsx", "ChartContainer.tsx", "DataTable.tsx", "StateView.tsx", "index.ts"]:
+            self.assertTrue((root / "src/components/ui" / ui_file).exists(), f"Falta UI kit: {ui_file}")
+
+    def test_38_dashboard_uses_latest_three_sources_and_excludes_unisalud(self):
+        root = Path(__file__).resolve().parent.parent
+        dash = (root / "src/screens/DashboardScreen.tsx").read_text(encoding="utf-8")
+        self.assertIn("Resumen%20Hoy.csv", dash)
+        self.assertIn("Ingresos%20Flujo(1).csv", dash)
+        self.assertIn("Gastos%20Flujo(1).csv", dash)
+        self.assertIn("UNISALUD", dash)
+        self.assertNotIn("'/data/Ingresos.csv'", dash)
+        self.assertNotIn("'/data/Gastos.csv'", dash)
+
+    def test_39_cover_calendar_insights_settings_zero_fake_2024_data(self):
+        root = Path(__file__).resolve().parent.parent
+        cover = (root / "src/screens/CoverScreen.tsx").read_text(encoding="utf-8")
+        cal = (root / "src/screens/CalendarScreen.tsx").read_text(encoding="utf-8")
+        ins = (root / "src/screens/InsightsScreen.tsx").read_text(encoding="utf-8")
+        settings = (root / "src/screens/SettingsScreen.tsx").read_text(encoding="utf-8")
+
+        self.assertIn("Resumen%20Hoy.csv", cover)
+        self.assertNotIn("387.794", cover)
+        self.assertNotIn("87.508,6M", cover)
+
+        self.assertNotIn("Mayo 2024", cal)
+        self.assertIn("Exportar .ICS", cal)
+
+        self.assertIn("getVafiFinancialTruth", ins)
+        self.assertNotIn("Cierre 2024", ins)
+
+        self.assertNotIn("Hoy 08:00 AM", settings)
+        self.assertIn("handleRunSourceDiagnostic", settings)
+
+    def test_40_centavito_contextual_prompts_and_actions(self):
+        root = Path(__file__).resolve().parent.parent
+        drawer = (root / "src/components/centavito/CentavitoGlobalDrawer.tsx").read_text(encoding="utf-8")
+        self.assertIn("getContextualPrompts", drawer)
+        self.assertIn("handleCopyResponse", drawer)
+        self.assertIn("handleExportResponseMd", drawer)
+        self.assertIn('role="dialog"', drawer)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
