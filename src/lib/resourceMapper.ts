@@ -14,7 +14,10 @@ export function getRecursoEquivalence(recursoStr: string): string {
   if (clean.startsWith('12-') || clean === '12') return '12';
   if (clean.startsWith('13-') || clean === '13') return '13';
   if (clean.startsWith('14-') || clean === '14') return '14';
+  if (clean.startsWith('15-') || clean === '15') return '15';
   if (clean.startsWith('16.0-') || clean === '16.0' || clean === '16') return '16';
+  if (clean.startsWith('16.1-') || clean === '16.1') return '16.1';
+  if (clean.startsWith('16.2-') || clean === '16.2') return '16.2';
   if (clean.startsWith('17-') || clean === '17') return '17';
   if (clean.startsWith('18-') || clean === '18') return '18';
   if (clean.startsWith('20-') || clean === '20') return '20';
@@ -71,11 +74,15 @@ export function getMacroCategoriaRecurso(recursoOrRow: any): 'Aportes de la Naci
     clean.includes("10.0-Aportes Nacion") || clean.startsWith("10.0") || clean === "10" ||
     clean.includes("10.1-Aportes") || clean.startsWith("10.1") ||
     clean.includes("10.2-Aportes") || clean.startsWith("10.2") ||
+    clean.includes("10.3-Aportes") || clean.startsWith("10.3") ||
     clean.includes("10.5-Aportes") || clean.startsWith("10.5") || clean.toLowerCase().includes("gratuidad") ||
     clean.includes("12-Estampillas") || clean.startsWith("12-") || clean === "12" ||
     clean.includes("13-Cooperativas") || clean.startsWith("13-") || clean === "13" ||
     clean.includes("14-Matriculas FSE") || clean.startsWith("14-") || clean === "14" ||
+    clean.includes("15-Regalias") || clean.startsWith("15-") || clean === "15" ||
     clean.includes("16.0-Aportes") || clean.startsWith("16.0") || clean === "16" ||
+    clean.includes("16.1-Inversion") || clean.startsWith("16.1") ||
+    clean.includes("16.2-Inversion") || clean.startsWith("16.2") ||
     clean.includes("17-Devolucion") || clean.startsWith("17-") || clean === "17" ||
     clean.includes("18-Articulo 87") || clean.startsWith("18-") || clean === "18"
   ) {
