@@ -15,6 +15,80 @@ export function SettingsScreen({ onNavigate }: { onNavigate: (s: string) => void
   const [saveSuccess, setSaveSuccess] = useState<boolean>(false);
   const [syncStatus, setSyncStatus] = useState<any>(null);
   const [isSyncing, setIsSyncing] = useState<boolean>(false);
+  const [profileName, setProfileName] = useState<string>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('vafi_userProfile') || '{}');
+      return saved.name || 'Dirección Financiera VAFI';
+    } catch {
+      return 'Dirección Financiera VAFI';
+    }
+  });
+  const [profileRole, setProfileRole] = useState<string>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('vafi_userProfile') || '{}');
+      return saved.role || 'Vicerrectoría Administrativa y Financiera (UPTC)';
+    } catch {
+      return 'Vicerrectoría Administrativa y Financiera (UPTC)';
+    }
+  });
+  const [profileSaved, setProfileSaved] = useState(false);
+  const [diagLoading, setDiagLoading] = useState(false);
+  const [diagResult, setDiagResult] = useState<{
+    checkedAt: string;
+    apiStatus: string;
+    sourcesOk: string[];
+    sourcesFailed: string[];
+  } | null>(null);
+
+  const handleSaveProfile = () => {
+    try {
+      localStorage.setItem('vafi_userProfile', JSON.stringify({ name: profileName.trim(), role: profileRole.trim() }));
+      setProfileSaved(true);
+      setTimeout(() => setProfileSaved(false), 3000);
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  const handleRunSourceDiagnostic = async () => {
+    setDiagLoading(true);
+    const urls = [
+      { name: 'Resumen Hoy.csv', url: '/data/cashflow_intelligence/Resumen%20Hoy.csv' },
+      { name: 'Ingresos Flujo(1).csv', url: '/data/cashflow_intelligence/Ingresos%20Flujo(1).csv' },
+      { name: 'Gastos Flujo(1).csv', url: '/data/cashflow_intelligence/Gastos%20Flujo(1).csv' },
+    ];
+    const sourcesOk: string[] = [];
+    const sourcesFailed: string[] = [];
+    let apiStatus = 'Modo estático (sin backend /api/health en este origen)';
+
+    try {
+      const h = await fetch('/api/health');
+      if (h.ok) apiStatus = 'Servidor Express /api/health ACTIVO (HTTP 200)';
+      else apiStatus = `Servidor respondió HTTP ${h.status}`;
+    } catch {
+      apiStatus = 'Operando con motor determinístico local (sin servidor Express activo)';
+    }
+
+    await Promise.all(
+      urls.map(async (u) => {
+        try {
+          const r = await fetch(u.url, { method: 'HEAD' });
+          if (r.ok) sourcesOk.push(u.name);
+          else sourcesFailed.push(`${u.name} (HTTP ${r.status})`);
+        } catch {
+          sourcesFailed.push(`${u.name} (sin acceso)`);
+        }
+      })
+    );
+
+    setDiagResult({
+      checkedAt: new Date().toLocaleTimeString('es-CO'),
+      apiStatus,
+      sourcesOk,
+      sourcesFailed,
+    });
+    setDiagLoading(false);
+  };
 
   // Load sync_status.json
   useEffect(() => {
@@ -419,41 +493,99 @@ export function SettingsScreen({ onNavigate }: { onNavigate: (s: string) => void
 
           {/* TAB 3: PERFIL DE USUARIO */}
           {activeTab === 'profile' && (
-            <div className="glass-card rounded-[32px] p-6 lg:p-8 border border-white/10 space-y-6 animate-in fade-in duration-200">
+            <div className="glass-card rounded-[32px] p-6 lg:p-8 border border-white/10 space-y-6">
               <h3 className="text-xl font-display font-bold text-white flex items-center gap-2">
                 <User className="text-[#ffcc29]" size={20} /> Perfil del Funcionario Financiero
               </h3>
-              
-              <div className="grid grid-cols-2 gap-4 text-xs font-mono">
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs font-mono">
                 <div>
-                  <label className="block text-on-surface-variant uppercase font-bold mb-1">Nombre Completo</label>
-                  <input type="text" defaultValue="Carlos Rodríguez V." className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-white" />
+                  <label htmlFor="vafi-profile-name" className="block text-on-surface-variant uppercase font-bold mb-1">
+                    Nombre / Dependencia
+                  </label>
+                  <input
+                    id="vafi-profile-name"
+                    type="text"
+                    value={profileName}
+                    onChange={(e) => setProfileName(e.target.value)}
+                    className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-white"
+                  />
                 </div>
                 <div>
-                  <label className="block text-on-surface-variant uppercase font-bold mb-1">Cargo</label>
-                  <input type="text" defaultValue="Director Financiero (VAFI UPTC)" disabled className="w-full bg-black/20 border border-white/5 rounded-xl px-4 py-2.5 text-white/50 cursor-not-allowed" />
+                  <label htmlFor="vafi-profile-role" className="block text-on-surface-variant uppercase font-bold mb-1">
+                    Cargo / Unidad
+                  </label>
+                  <input
+                    id="vafi-profile-role"
+                    type="text"
+                    value={profileRole}
+                    onChange={(e) => setProfileRole(e.target.value)}
+                    className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-white"
+                  />
                 </div>
+              </div>
+
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={handleSaveProfile}
+                  className="px-4 py-2 rounded-xl bg-primary-container text-on-primary-container font-bold text-xs font-mono inline-flex items-center gap-1.5 hover:brightness-110 cursor-pointer"
+                >
+                  <Save size={14} /> Guardar Preferencias
+                </button>
+                {profileSaved && (
+                  <span role="status" className="text-xs font-mono text-emerald-300 inline-flex items-center gap-1">
+                    <Check size={14} /> Perfil guardado localmente
+                  </span>
+                )}
               </div>
             </div>
           )}
 
-          {/* TAB 4: INTEGRACIONES SIAF */}
+          {/* TAB 4: INTEGRACIONES Y DIAGNÓSTICO DE FUENTES */}
           {activeTab === 'api' && (
-            <div className="glass-card rounded-[32px] p-6 lg:p-8 border border-white/10 space-y-6 animate-in fade-in duration-200">
+            <div className="glass-card rounded-[32px] p-6 lg:p-8 border border-white/10 space-y-6">
               <h3 className="text-xl font-display font-bold text-white flex items-center gap-2">
-                <Network className="text-purple-300" size={20} /> Conexión con SIAF / SIIF UPTC
+                <Network className="text-purple-300" size={20} /> Integración SIAF / SIIF y Verificación de Fuentes
               </h3>
-              <p className="text-xs text-on-surface-variant">Sincronización en tiempo real habilitada con la base de datos de tesorería.</p>
-              
-              <div className="p-4 bg-white/5 border border-white/10 rounded-2xl flex justify-between items-center font-mono text-xs">
+              <p className="text-xs text-on-surface-variant leading-relaxed">
+                La conexión directa en línea con los servidores internos SIAF/GOOBI de la UPTC requiere gateway VPN y credenciales institucionales autorizadas (no expuestas en frontend). Mientras tanto, VAFI opera de forma verificada sobre las 3 fuentes oficiales CSV conciliadas.
+              </p>
+
+              <div className="p-4 bg-white/5 border border-white/10 rounded-2xl flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 font-mono text-xs">
                 <div>
-                  <span className="font-bold text-white block">Servidor SIAF Central UPTC</span>
-                  <span className="text-[#4ade80] text-[10px]">Conectado • Última sync: Hoy 08:00 AM</span>
+                  <span className="font-bold text-white block">Diagnóstico Real de Fuentes CSV y API</span>
+                  <span className="text-amber-300 text-[10px]">
+                    Integración ERP directa: Requiere credenciales institucionales • Modo activo: 3 Fuentes CSV Oficiales
+                  </span>
                 </div>
-                <button className="px-3 py-1.5 bg-white/10 hover:bg-white/20 rounded-xl text-white font-bold text-xs">
-                  Sincronizar Ahora
+                <button
+                  type="button"
+                  onClick={handleRunSourceDiagnostic}
+                  disabled={diagLoading}
+                  className="px-4 py-2 bg-primary-container hover:brightness-110 text-black rounded-xl font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 shrink-0"
+                >
+                  <RefreshCw size={13} className={diagLoading ? 'animate-spin' : ''} />
+                  {diagLoading ? 'Verificando...' : 'Verificar Fuentes Ahora'}
                 </button>
               </div>
+
+              {diagResult && (
+                <div role="status" className="p-4 rounded-2xl bg-white/5 border border-white/10 space-y-2 text-xs font-mono">
+                  <div className="text-on-surface-variant">
+                    Verificado a las <strong className="text-white">{diagResult.checkedAt}</strong>
+                  </div>
+                  <div className="text-sky-300">{diagResult.apiStatus}</div>
+                  <div className="text-emerald-300">
+                    Fuentes disponibles ({diagResult.sourcesOk.length}/3): {diagResult.sourcesOk.join(', ') || 'Ninguna'}
+                  </div>
+                  {diagResult.sourcesFailed.length > 0 && (
+                    <div className="text-rose-300">
+                      Observaciones: {diagResult.sourcesFailed.join(', ')}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           )}
 

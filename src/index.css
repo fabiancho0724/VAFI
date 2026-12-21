@@ -1,56 +1,96 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Inter", ui-sans-serif, system-ui;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular;
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-display: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  /* Modern Professional Dark Theme */
+  /* VAFI 3.0 — Institutional Dark Theme Tokens (UPTC) */
   --color-background: #09090b;
-  --color-surface: #09090b;
+  --color-surface: #0d1017;
   --color-surface-dim: #09090b;
   --color-surface-bright: #27272a;
-  --color-surface-container-lowest: #000000;
-  --color-surface-container-low: #18181b;
-  --color-surface-container: #27272a;
-  --color-surface-container-high: #3f3f46;
-  --color-surface-container-highest: #52525b;
-  
-  --color-on-surface: #fafafa;
-  --color-on-surface-variant: #a1a1aa;
-  
+  --color-surface-container-lowest: #05070c;
+  --color-surface-container-low: #141822;
+  --color-surface-container: #1c2230;
+  --color-surface-container-high: #2a3244;
+  --color-surface-container-highest: #3b455d;
+
+  --color-on-surface: #f8fafc;
+  --color-on-surface-variant: #94a3b8;
+
   --color-primary: #fcd34d;
-  --color-on-primary: #453300;
-  --color-primary-container: #fbbf24;
-  --color-on-primary-container: #453300;
+  --color-on-primary: #422006;
+  --color-primary-container: #ffcc29;
+  --color-on-primary-container: #1f1600;
   --color-primary-fixed: #fde68a;
   --color-primary-fixed-dim: #fcd34d;
-  --color-on-primary-fixed: #453300;
-  
+  --color-on-primary-fixed: #422006;
+
   --color-secondary: #38bdf8;
   --color-on-secondary: #003348;
   --color-secondary-container: #0284c7;
   --color-on-secondary-container: #e0f2fe;
-  
+
   --color-tertiary: #a78bfa;
   --color-on-tertiary: #2e1065;
   --color-tertiary-container: #7c3aed;
   --color-on-tertiary-container: #ede9fe;
-  
+
   --color-error: #fca5a5;
   --color-on-error: #450a0a;
   --color-error-container: #ef4444;
   --color-on-error-container: #fef2f2;
 }
 
+:root {
+  /* Semantic Financial Palette — Dark Mode */
+  --vafi-gold: #ffcc29;
+  --vafi-gold-text: #fde047;
+  --vafi-positive: #4ade80;
+  --vafi-positive-bg: rgba(74, 222, 128, 0.12);
+  --vafi-negative: #fb7185;
+  --vafi-negative-bg: rgba(251, 113, 133, 0.14);
+  --vafi-warning: #fbbf24;
+  --vafi-warning-bg: rgba(251, 191, 36, 0.14);
+  --vafi-info: #38bdf8;
+  --vafi-info-bg: rgba(56, 189, 248, 0.14);
+  --vafi-ai: #a78bfa;
+  --vafi-ai-bg: rgba(167, 139, 250, 0.14);
+  --vafi-neutral: #94a3b8;
+  --vafi-neutral-bg: rgba(148, 163, 184, 0.12);
+  --vafi-border: rgba(255, 255, 255, 0.08);
+  --vafi-border-strong: rgba(255, 255, 255, 0.16);
+  --vafi-focus: #ffcc29;
+  --vafi-chart-grid: rgba(255, 255, 255, 0.07);
+  --vafi-chart-axis: #94a3b8;
+  --vafi-tooltip-bg: rgba(15, 23, 42, 0.96);
+  --vafi-tooltip-border: rgba(255, 255, 255, 0.14);
+  --vafi-tooltip-text: #f8fafc;
+  --vafi-radius-card: 1.5rem;
+  --vafi-radius-control: 0.75rem;
+  --vafi-shadow-card: 0 10px 30px -10px rgba(0, 0, 0, 0.45);
+  color-scheme: dark;
+}
+
 @layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
   body {
     @apply bg-background text-on-surface font-sans antialiased overflow-x-hidden selection:bg-primary-container selection:text-on-primary-container;
   }
-  
+
+  /* WCAG 2.2 AA: Foco visible consistente por teclado */
+  :where(button, a, input, select, textarea, [tabindex]):focus-visible {
+    outline: 2px solid var(--vafi-focus);
+    outline-offset: 2px;
+  }
+
   ::-webkit-scrollbar {
-    width: 4px;
-    height: 4px;
+    width: 6px;
+    height: 6px;
   }
   ::-webkit-scrollbar-track {
     background: transparent;
@@ -64,35 +104,64 @@
 }
 
 @layer components {
+  .skip-link {
+    position: fixed;
+    top: -100px;
+    left: 1rem;
+    z-index: 100;
+    padding: 0.625rem 1rem;
+    border-radius: 0.75rem;
+    background: #ffcc29;
+    color: #0f172a;
+    font-weight: 700;
+    font-size: 0.75rem;
+    transition: top 150ms ease;
+  }
+  .skip-link:focus {
+    top: 0.75rem;
+  }
+
+  .num-tabular {
+    font-variant-numeric: tabular-nums;
+  }
+
   .glass-panel {
-    @apply bg-surface-container-low/90 backdrop-blur-xl border border-white/5 shadow-2xl;
+    @apply bg-surface-container-low/90 backdrop-blur-xl border border-white/10 shadow-2xl;
   }
-  
+
   .glass-card {
-    @apply bg-surface-container-low/60 backdrop-blur-md border border-white/5 transition-all duration-300 rounded-[16px];
+    @apply bg-surface-container-low/75 backdrop-blur-md border border-white/10 transition-all duration-200 rounded-[20px];
+    box-shadow: var(--vafi-shadow-card);
   }
-  
+
   .glass-card:hover {
-    @apply border-white/10 shadow-lg bg-surface-container-low;
+    @apply border-white/15 bg-surface-container-low/95;
   }
 
   .glow-primary {
-    @apply shadow-[0_0_15px_rgba(251,191,36,0.1)];
+    box-shadow: 0 0 24px rgba(255, 204, 41, 0.1), var(--vafi-shadow-card);
+  }
+
+  .vafi-skeleton {
+    background: linear-gradient(90deg, rgba(148, 163, 184, 0.08) 25%, rgba(148, 163, 184, 0.18) 50%, rgba(148, 163, 184, 0.08) 75%);
+    background-size: 200% 100%;
+    animation: vafi-shimmer 1.6s infinite linear;
   }
 
   .custom-scrollbar::-webkit-scrollbar {
-    width: 3px;
+    width: 4px;
+    height: 4px;
   }
   .custom-scrollbar::-webkit-scrollbar-thumb {
-    @apply bg-white/10;
+    @apply bg-white/15 rounded-full;
   }
 
-  /* Barra de desplazamiento horizontal visible y estilizada para navegación */
+  /* Barra de desplazamiento horizontal visible y estilizada */
   .horizontal-scrollbar {
     overflow-x: auto;
     scroll-behavior: smooth;
     scrollbar-width: thin;
-    scrollbar-color: #FFCC29 rgba(255, 255, 255, 0.08);
+    scrollbar-color: #ffcc29 rgba(255, 255, 255, 0.08);
     -webkit-overflow-scrolling: touch;
   }
   .horizontal-scrollbar::-webkit-scrollbar {
@@ -105,14 +174,179 @@
     margin: 0 4px;
   }
   .horizontal-scrollbar::-webkit-scrollbar-thumb {
-    background: #FFCC29;
+    background: #ffcc29;
     border-radius: 9999px;
     border: 1px solid rgba(0, 0, 0, 0.2);
-    box-shadow: 0 0 8px rgba(255, 204, 41, 0.4);
   }
   .horizontal-scrollbar::-webkit-scrollbar-thumb:hover {
     background: #ffe066;
   }
+}
+
+@keyframes vafi-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+/* Accesibilidad: Respetar preferencia de movimiento reducido del SO */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* =========================================================================
+   VAFI 3.0 — MODO CLARO INSTITUCIONAL COMPLETO (WCAG 2.2 AA)
+   ========================================================================= */
+html[data-theme="light"] {
+  --color-background: #f1f5f9;
+  --color-surface: #ffffff;
+  --color-surface-dim: #e2e8f0;
+  --color-surface-bright: #ffffff;
+  --color-surface-container-lowest: #ffffff;
+  --color-surface-container-low: #ffffff;
+  --color-surface-container: #f8fafc;
+  --color-surface-container-high: #e2e8f0;
+  --color-surface-container-highest: #cbd5e1;
+  --color-on-surface: #0f172a;
+  --color-on-surface-variant: #475569;
+  --color-secondary: #0369a1;
+  --color-tertiary: #6d28d9;
+
+  --vafi-gold: #d97706;
+  --vafi-gold-text: #92400e;
+  --vafi-positive: #047857;
+  --vafi-positive-bg: rgba(4, 120, 87, 0.1);
+  --vafi-negative: #be123c;
+  --vafi-negative-bg: rgba(190, 18, 60, 0.1);
+  --vafi-warning: #b45309;
+  --vafi-warning-bg: rgba(180, 83, 9, 0.12);
+  --vafi-info: #0369a1;
+  --vafi-info-bg: rgba(3, 105, 161, 0.1);
+  --vafi-ai: #6d28d9;
+  --vafi-ai-bg: rgba(109, 40, 217, 0.1);
+  --vafi-neutral: #475569;
+  --vafi-neutral-bg: rgba(71, 85, 105, 0.1);
+  --vafi-border: rgba(15, 23, 42, 0.1);
+  --vafi-border-strong: rgba(15, 23, 42, 0.2);
+  --vafi-focus: #b45309;
+  --vafi-chart-grid: rgba(15, 23, 42, 0.08);
+  --vafi-chart-axis: #475569;
+  --vafi-tooltip-bg: rgba(255, 255, 255, 0.98);
+  --vafi-tooltip-border: rgba(15, 23, 42, 0.15);
+  --vafi-tooltip-text: #0f172a;
+  --vafi-shadow-card: 0 4px 20px -6px rgba(15, 23, 42, 0.08), 0 1px 3px rgba(15, 23, 42, 0.05);
+  color-scheme: light;
+}
+
+html[data-theme="light"] .glass-card,
+html[data-theme="light"] .glass-panel {
+  background-color: rgba(255, 255, 255, 0.96) !important;
+  border-color: rgba(15, 23, 42, 0.11) !important;
+  color: #0f172a !important;
+}
+
+html[data-theme="light"] .bg-\[\#09090b\],
+html[data-theme="light"] .bg-\[\#0c0c0e\],
+html[data-theme="light"] .bg-\[\#090d16\]\/95,
+html[data-theme="light"] .bg-\[\#0b101d\],
+html[data-theme="light"] .bg-\[\#1a1a1a\],
+html[data-theme="light"] .bg-\[\#0f172a\],
+html[data-theme="light"] .bg-\[\#0f172a\]\/80,
+html[data-theme="light"] .bg-slate-950,
+html[data-theme="light"] .bg-slate-950\/80,
+html[data-theme="light"] .bg-slate-950\/70,
+html[data-theme="light"] .bg-slate-950\/60,
+html[data-theme="light"] .bg-slate-900,
+html[data-theme="light"] .bg-slate-900\/90,
+html[data-theme="light"] .bg-slate-900\/70,
+html[data-theme="light"] .bg-slate-900\/50 {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+}
+
+html[data-theme="light"] .bg-\[\#1e293b\]\/70,
+html[data-theme="light"] .bg-black\/30,
+html[data-theme="light"] .bg-black\/40,
+html[data-theme="light"] .bg-black\/20,
+html[data-theme="light"] .bg-white\/5,
+html[data-theme="light"] .bg-white\/\[0\.02\],
+html[data-theme="light"] .bg-white\/\[0\.03\] {
+  background-color: #f1f5f9 !important;
+}
+
+html[data-theme="light"] .bg-white\/10,
+html[data-theme="light"] .hover\:bg-white\/10:hover,
+html[data-theme="light"] .hover\:bg-white\/15:hover {
+  background-color: #e2e8f0 !important;
+}
+
+html[data-theme="light"] .border-white\/5,
+html[data-theme="light"] .border-white\/10,
+html[data-theme="light"] .border-white\/15 {
+  border-color: rgba(15, 23, 42, 0.12) !important;
+}
+
+html[data-theme="light"] .text-white,
+html[data-theme="light"] .text-white\/90,
+html[data-theme="light"] .text-slate-100 {
+  color: #0f172a !important;
+}
+
+html[data-theme="light"] .text-white\/80,
+html[data-theme="light"] .text-white\/70,
+html[data-theme="light"] .text-slate-200,
+html[data-theme="light"] .text-slate-300 {
+  color: #334155 !important;
+}
+
+html[data-theme="light"] .text-slate-400,
+html[data-theme="light"] .text-white\/60 {
+  color: #475569 !important;
+}
+
+html[data-theme="light"] .text-primary-container,
+html[data-theme="light"] .text-\[\#ffcc29\],
+html[data-theme="light"] .text-amber-300,
+html[data-theme="light"] .text-yellow-300 {
+  color: #b45309 !important;
+}
+
+html[data-theme="light"] .text-sky-300,
+html[data-theme="light"] .text-sky-200 {
+  color: #0369a1 !important;
+}
+
+html[data-theme="light"] .text-\[\#4ade80\],
+html[data-theme="light"] .text-emerald-300 {
+  color: #047857 !important;
+}
+
+html[data-theme="light"] .text-\[\#ff5b5b\],
+html[data-theme="light"] .text-rose-300 {
+  color: #be123c !important;
+}
+
+/* Mantener texto negro sobre fondos dorados brillantes en modo claro */
+html[data-theme="light"] .bg-primary-container,
+html[data-theme="light"] .bg-\[\#ffcc29\] {
+  color: #0f172a !important;
+}
+
+html[data-theme="light"] select option {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+}
+
+html[data-theme="light"] .recharts-cartesian-grid line {
+  stroke: rgba(15, 23, 42, 0.08) !important;
+}
+
+html[data-theme="light"] .recharts-text {
+  fill: #475569 !important;
 }
 
 @media print {
@@ -121,7 +355,6 @@
     margin: 8mm 8mm 8mm 8mm;
   }
 
-  /* 1. Global Reset for Root, HTML and Body */
   html,
   body,
   #root {
@@ -139,7 +372,6 @@
     print-color-adjust: exact !important;
   }
 
-  /* 2. Hide all non-printable UI: headers, navigation, sidebars, buttons, alerts */
   header,
   nav,
   aside,
@@ -152,7 +384,6 @@
     visibility: hidden !important;
   }
 
-  /* 3. Neutralize layout wrappers that constrain width, height, or apply shifts */
   main,
   [class*="min-h-screen"] {
     min-height: 0 !important;
@@ -164,7 +395,6 @@
     max-width: 100% !important;
   }
 
-  /* 4. Ensure all printable report containers take full printable width */
   #printable-executive-report,
   #printable-executive-caja-report,
   #printable-horas-catedra-report,
@@ -207,7 +437,6 @@
     print-color-adjust: exact !important;
   }
 
-  /* 5. Overflow & Table Formatting - Prevent horizontal cutoff */
   .overflow-x-auto,
   .overflow-y-auto,
   .overflow-hidden,
@@ -247,7 +476,6 @@
     padding-bottom: 4px !important;
   }
 
-  /* 6. Recharts SVG Scaling in Print */
   .recharts-responsive-container,
   .recharts-wrapper {
     width: 100% !important;
@@ -262,7 +490,6 @@
     max-width: 100% !important;
   }
 
-  /* 7. Page Breaks & Section Flow */
   .page-break-before {
     page-break-before: always !important;
     break-before: page !important;
@@ -279,32 +506,4 @@
     page-break-after: avoid !important;
     break-after: avoid !important;
   }
-}
-
-/* VAFI GOD MODE — Soporte institucional de modo claro accesible (Sección 12) */
-html[data-theme="light"] {
-  --color-background: #f8fafc;
-  --color-surface: #ffffff;
-  --color-surface-container-low: #f1f5f9;
-  --color-surface-container: #e2e8f0;
-  --color-surface-container-high: #cbd5e1;
-  --color-on-surface: #0f172a;
-  --color-on-surface-variant: #475569;
-  color-scheme: light;
-}
-
-html[data-theme="light"] .glass-card,
-html[data-theme="light"] .glass-panel {
-  background-color: rgba(255, 255, 255, 0.94);
-  border-color: rgba(15, 23, 42, 0.12);
-  color: #0f172a;
-}
-
-html[data-theme="light"] .text-white {
-  color: #0f172a;
-}
-
-html[data-theme="light"] .text-slate-200,
-html[data-theme="light"] .text-slate-300 {
-  color: #334155;
 }
