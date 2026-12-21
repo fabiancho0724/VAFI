@@ -1,25 +1,36 @@
-import React, { Component, ErrorInfo, ReactNode, useState } from 'react';
+import React, { Component, ErrorInfo, lazy, ReactNode, Suspense, useState } from 'react';
 import { Layout } from './components/Layout';
-import { DashboardScreen } from './screens/DashboardScreen';
-import { PredictiveScreen } from './screens/PredictiveScreen';
-import { HistoricalScreen } from './screens/HistoricalScreen';
-import { ProgramCostingScreen } from './screens/ProgramCostingScreen';
-import { BudgetScreen } from './screens/BudgetScreen';
-import { CalendarScreen } from './screens/CalendarScreen';
-import { SettingsScreen } from './screens/SettingsScreen';
-import { RepositoryScreen } from './screens/RepositoryScreen';
-import { ExportReportScreen } from './screens/ExportReportScreen';
-import { NominaScreen } from './screens/NominaScreen';
-import { PosgradosScreen } from './screens/PosgradosScreen';
-import { HorasCatedraScreen } from './screens/HorasCatedraScreen';
 import { CoverScreen } from './screens/CoverScreen';
-import { AssistantScreen } from './screens/AssistantScreen';
-import { CashFlowScreen } from './screens/CashFlowScreen';
-import { ExecutiveReportScreen } from './screens/ExecutiveReportScreen';
-import { PoaScreen } from './screens/PoaScreen';
-import { CajaHoyScreen } from './screens/CajaHoyScreen';
-import { PresupuestoComparativoScreen } from './screens/PresupuestoComparativoScreen';
-import { CashFlowIntelligenceScreen } from './screens/CashFlowIntelligenceScreen';
+
+// Code-splitting por ruta (VAFI GOD MODE — Sección 13: reducción >85% del bundle inicial)
+const DashboardScreen = lazy(() => import('./screens/DashboardScreen').then((m) => ({ default: m.DashboardScreen })));
+const PredictiveScreen = lazy(() => import('./screens/PredictiveScreen').then((m) => ({ default: m.PredictiveScreen })));
+const HistoricalScreen = lazy(() => import('./screens/HistoricalScreen').then((m) => ({ default: m.HistoricalScreen })));
+const ProgramCostingScreen = lazy(() => import('./screens/ProgramCostingScreen').then((m) => ({ default: m.ProgramCostingScreen })));
+const BudgetScreen = lazy(() => import('./screens/BudgetScreen').then((m) => ({ default: m.BudgetScreen })));
+const CalendarScreen = lazy(() => import('./screens/CalendarScreen').then((m) => ({ default: m.CalendarScreen })));
+const SettingsScreen = lazy(() => import('./screens/SettingsScreen').then((m) => ({ default: m.SettingsScreen })));
+const RepositoryScreen = lazy(() => import('./screens/RepositoryScreen').then((m) => ({ default: m.RepositoryScreen })));
+const ExportReportScreen = lazy(() => import('./screens/ExportReportScreen').then((m) => ({ default: m.ExportReportScreen })));
+const NominaScreen = lazy(() => import('./screens/NominaScreen').then((m) => ({ default: m.NominaScreen })));
+const PosgradosScreen = lazy(() => import('./screens/PosgradosScreen').then((m) => ({ default: m.PosgradosScreen })));
+const HorasCatedraScreen = lazy(() => import('./screens/HorasCatedraScreen').then((m) => ({ default: m.HorasCatedraScreen })));
+const AssistantScreen = lazy(() => import('./screens/AssistantScreen').then((m) => ({ default: m.AssistantScreen })));
+const CashFlowScreen = lazy(() => import('./screens/CashFlowScreen').then((m) => ({ default: m.CashFlowScreen })));
+const ExecutiveReportScreen = lazy(() => import('./screens/ExecutiveReportScreen').then((m) => ({ default: m.ExecutiveReportScreen })));
+const PoaScreen = lazy(() => import('./screens/PoaScreen').then((m) => ({ default: m.PoaScreen })));
+const CajaHoyScreen = lazy(() => import('./screens/CajaHoyScreen').then((m) => ({ default: m.CajaHoyScreen })));
+const PresupuestoComparativoScreen = lazy(() => import('./screens/PresupuestoComparativoScreen').then((m) => ({ default: m.PresupuestoComparativoScreen })));
+const CashFlowIntelligenceScreen = lazy(() => import('./screens/CashFlowIntelligenceScreen').then((m) => ({ default: m.CashFlowIntelligenceScreen })));
+
+function ModuleLoadingFallback() {
+  return (
+    <div className="min-h-[60vh] flex flex-col items-center justify-center gap-3 text-slate-300" role="status" aria-live="polite">
+      <div className="w-10 h-10 rounded-full border-2 border-[#ffcc29]/30 border-t-[#ffcc29] animate-spin" />
+      <p className="text-xs font-mono text-slate-400">Cargando módulo financiero VAFI UPTC...</p>
+    </div>
+  );
+}
 
 class ErrorBoundary extends Component<{ children: ReactNode }, { hasError: boolean; error: Error | null }> {
   constructor(props: { children: ReactNode }) {
@@ -32,7 +43,7 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { hasError: boole
   }
 
   componentDidCatch(error: Error, errorInfo: ErrorInfo) {
-    console.error('ErrorBoundary caught an error:', error, errorInfo);
+    console.error('ErrorBoundary caught an error:', error.message, errorInfo.componentStack?.slice(0, 200));
   }
 
   render() {
@@ -68,7 +79,7 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { hasError: boole
 
 export default function App() {
   const [currentScreen, setCurrentScreen] = useState('cover');
-  
+
   const handleNavigate = (screen: string) => {
     setCurrentScreen(screen);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -81,31 +92,33 @@ export default function App() {
   return (
     <ErrorBoundary>
       <Layout currentScreen={currentScreen} onNavigate={handleNavigate}>
-        {currentScreen === 'dashboard' && <DashboardScreen onNavigate={handleNavigate} />}
-        {currentScreen === 'caja-hoy' && <CajaHoyScreen onNavigate={handleNavigate} />}
-        {currentScreen === 'inteligencia-caja' && <CashFlowIntelligenceScreen key="inteligencia" initialTab="m1_resumen" />}
-        {currentScreen === 'informe-flujo-caja' && <CashFlowIntelligenceScreen key="informe-institucional" initialTab="m11_informe_institucional" />}
-        {currentScreen === 'predictive' && <PredictiveScreen onNavigate={handleNavigate} />}
-        {(currentScreen === 'cashflow' || currentScreen === 'tesoreria') && (
-          <CashFlowScreen
-            initialTab={currentScreen === 'tesoreria' ? 'tesoreria' : undefined}
-            onNavigate={handleNavigate}
-          />
-        )}
-        {currentScreen === 'informe-gerencial' && <ExecutiveReportScreen onNavigate={handleNavigate} />}
-        {currentScreen === 'poa' && <PoaScreen onNavigate={handleNavigate} />}
-        {currentScreen === 'presupuesto' && <BudgetScreen onNavigate={handleNavigate} />}
-        {currentScreen === 'presupuesto-comparativo' && <PresupuestoComparativoScreen onNavigate={handleNavigate} />}
-        {currentScreen === 'historical' && <HistoricalScreen onNavigate={handleNavigate} />}
-        {currentScreen === 'budget' && <ProgramCostingScreen onNavigate={handleNavigate} />}
-        {currentScreen === 'calendar' && <CalendarScreen onNavigate={handleNavigate} />}
-        {currentScreen === 'settings' && <SettingsScreen onNavigate={handleNavigate} />}
-        {currentScreen === 'repository' && <RepositoryScreen onNavigate={handleNavigate} />}
-        {currentScreen === 'reports' && <ExportReportScreen onNavigate={handleNavigate} />}
-        {currentScreen === 'nomina' && <NominaScreen onNavigate={handleNavigate} />}
-        {currentScreen === 'posgrados' && <PosgradosScreen onNavigate={handleNavigate} />}
-        {currentScreen === 'catedra' && <HorasCatedraScreen onNavigate={handleNavigate} />}
-        {currentScreen === 'assistant' && <AssistantScreen onNavigate={handleNavigate} />}
+        <Suspense fallback={<ModuleLoadingFallback />}>
+          {currentScreen === 'dashboard' && <DashboardScreen onNavigate={handleNavigate} />}
+          {currentScreen === 'caja-hoy' && <CajaHoyScreen onNavigate={handleNavigate} />}
+          {currentScreen === 'inteligencia-caja' && <CashFlowIntelligenceScreen key="inteligencia" initialTab="sec_a" />}
+          {currentScreen === 'informe-flujo-caja' && <CashFlowIntelligenceScreen key="informe-institucional" initialTab="t13_informe" />}
+          {currentScreen === 'predictive' && <PredictiveScreen onNavigate={handleNavigate} />}
+          {(currentScreen === 'cashflow' || currentScreen === 'tesoreria') && (
+            <CashFlowScreen
+              initialTab={currentScreen === 'tesoreria' ? 'tesoreria' : undefined}
+              onNavigate={handleNavigate}
+            />
+          )}
+          {currentScreen === 'informe-gerencial' && <ExecutiveReportScreen onNavigate={handleNavigate} />}
+          {currentScreen === 'poa' && <PoaScreen onNavigate={handleNavigate} />}
+          {currentScreen === 'presupuesto' && <BudgetScreen onNavigate={handleNavigate} />}
+          {currentScreen === 'presupuesto-comparativo' && <PresupuestoComparativoScreen onNavigate={handleNavigate} />}
+          {currentScreen === 'historical' && <HistoricalScreen onNavigate={handleNavigate} />}
+          {currentScreen === 'budget' && <ProgramCostingScreen onNavigate={handleNavigate} />}
+          {currentScreen === 'calendar' && <CalendarScreen onNavigate={handleNavigate} />}
+          {currentScreen === 'settings' && <SettingsScreen onNavigate={handleNavigate} />}
+          {currentScreen === 'repository' && <RepositoryScreen onNavigate={handleNavigate} />}
+          {currentScreen === 'reports' && <ExportReportScreen onNavigate={handleNavigate} />}
+          {currentScreen === 'nomina' && <NominaScreen onNavigate={handleNavigate} />}
+          {currentScreen === 'posgrados' && <PosgradosScreen onNavigate={handleNavigate} />}
+          {currentScreen === 'catedra' && <HorasCatedraScreen onNavigate={handleNavigate} />}
+          {currentScreen === 'assistant' && <AssistantScreen onNavigate={handleNavigate} />}
+        </Suspense>
       </Layout>
     </ErrorBoundary>
   );

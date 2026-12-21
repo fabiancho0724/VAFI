@@ -948,7 +948,15 @@ export function MultiYearProjectionScreen({ onNavigate }: { onNavigate: (s: stri
                 <div key={idx} className="p-4 rounded-2xl bg-white/5 border border-white/5 text-xs text-white/90 leading-relaxed">
                   <div className="flex items-start gap-3">
                     <div className="w-2.5 h-2.5 rounded-full bg-[#ffcc29] shrink-0 mt-1"></div>
-                    <p dangerouslySetInnerHTML={{ __html: obs.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>') }}></p>
+                    <p>
+                      {obs.split(/(\*\*.*?\*\*)/g).map((part, pIdx) =>
+                        part.startsWith('**') && part.endsWith('**') ? (
+                          <strong key={pIdx}>{part.slice(2, -2)}</strong>
+                        ) : (
+                          <React.Fragment key={pIdx}>{part}</React.Fragment>
+                        )
+                      )}
+                    </p>
                   </div>
                 </div>
               ))}

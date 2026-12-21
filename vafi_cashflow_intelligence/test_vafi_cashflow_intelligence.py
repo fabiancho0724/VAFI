@@ -297,5 +297,98 @@ class TestCierreFiscal3Fuentes2026(unittest.TestCase):
             self.assertTrue(p.exists() and p.stat().st_size > 1000, f"Missing or empty: {rel}")
 
 
+class TestVafiGodModeAuditAndSecurity(unittest.TestCase):
+    """Pruebas automatizadas VAFI GOD MODE (Sección 15): escenarios límite, seguridad y Derecho de Petición."""
+
+    def test_27_incomplete_resumen_hoy_schema_raises_clean_error(self):
+        import tempfile
+        from .cierre_fiscal_2026_engine import ResumenHoyParser
+        parser = ResumenHoyParser()
+        with tempfile.NamedTemporaryFile("w", suffix=".csv", delete=False, encoding="utf-8") as tmp:
+            tmp.write("Recurso;Total recaudo\n10.0;1000\n")
+            tmp_path = Path(tmp.name)
+        try:
+            with self.assertRaises(ValueError) as ctx:
+                parser.parse(tmp_path)
+            self.assertIn("Faltan columnas obligatorias", str(ctx.exception))
+        finally:
+            tmp_path.unlink(missing_ok=True)
+
+    def test_28_null_empty_negative_and_zero_cop_parsing_edges(self):
+        from .cierre_fiscal_2026_engine import parse_cop_decimal
+        self.assertEqual(parse_cop_decimal(""), Decimal("0"))
+        self.assertEqual(parse_cop_decimal(" - "), Decimal("0"))
+        self.assertEqual(parse_cop_decimal("$ -"), Decimal("0"))
+        self.assertEqual(parse_cop_decimal("-$ 155.069.695"), Decimal("-155069695.00"))
+        self.assertEqual(parse_cop_decimal("$ 139.541.309.101,87"), Decimal("139541309101.87"))
+
+    def test_29_derecho_peticion_num11_exact_reconciliation_no_double_count_3550(self):
+        from .cierre_fiscal_2026_engine import run_cierre_fiscal_pipeline
+        from .derecho_peticion_2dic_exporter import compute_dp_payload, OFICIO_CONST
+        root = Path(__file__).resolve().parent.parent
+        res = run_cierre_fiscal_pipeline(root / "public/data/cashflow_intelligence", root / "reports/cashflow_intelligence")
+        dp = compute_dp_payload(res)
+        # Base habilitada Tabla 2 == 139,541.31M - Conv - Inv - DECEVAL
+        calc_base = OFICIO_CONST["caja_total_tabla2"] - OFICIO_CONST["conv_tabla2"] - OFICIO_CONST["inv_tabla2"] - OFICIO_CONST["deceval_tabla2"]
+        self.assertAlmostEqual(calc_base, OFICIO_CONST["base_hab_tabla2"], places=2)
+        # R10.0 recaudo pendiente dic == 0 (Comprobante 3550 NO se duplica como ingreso futuro)
+        r10 = next(f for f in dp["fichas"] if f["recurso"] == "10.0")
+        self.assertEqual(r10["recaudo_pendiente_dic"], 0.0)
+        # Identidad de conciliación Numeral 11
+        self.assertAlmostEqual(dp["neto_dic"], dp["comp1"] + dp["comp2"] - dp["comp3_dic"] - dp["comp4_hab"], places=2)
+        self.assertAlmostEqual(dp["neto_int"], dp["comp1"] + dp["comp2"] - dp["comp3_tot"] - dp["comp4_hab"], places=2)
+        self.assertEqual(len(dp["numerales"]), 16)
+
+    def test_30_server_security_hardening_and_no_raw_csv_bloat(self):
+        root = Path(__file__).resolve().parent.parent
+        srv = (root / "server.ts").read_text(encoding="utf-8")
+        self.assertIn("X-Content-Type-Options", srv)
+        self.assertIn("rateLimitChat", srv)
+        self.assertIn("detectPromptInjection", srv)
+        self.assertIn("/api/ai/telemetry", srv)
+        self.assertNotIn("substring(0, 120000)", srv)
+
+    def test_31_frontend_security_no_dangerously_set_inner_html_and_least_privilege_drive(self):
+        root = Path(__file__).resolve().parent.parent
+        myp = (root / "src/screens/MultiYearProjectionScreen.tsx").read_text(encoding="utf-8")
+        auth_ts = (root / "src/lib/auth.ts").read_text(encoding="utf-8")
+        self.assertNotIn("dangerouslySetInnerHTML", myp)
+        self.assertIn("drive.readonly", auth_ts)
+        self.assertNotIn("email: auth.currentUser?.email", auth_ts)
+
+    def test_32_centavito2_has_all_18_typed_tools_and_rag_and_voice(self):
+        root = Path(__file__).resolve().parent.parent
+        c2 = (root / "src/lib/centavito2CognitiveEngine.ts").read_text(encoding="utf-8")
+        voice = (root / "src/lib/centavitoVoiceService.ts").read_text(encoding="utf-8")
+        for tool_name in [
+            "getIngresos", "getGastos", "getPresupuesto", "getTesoreria", "getFlujoCaja",
+            "getRecursos", "getProyecciones", "compararVigencias", "analizarVariaciones",
+            "calcularIndicadores", "proyectarCierreFiscal", "estimarCuentasPorPagar",
+            "estimarReservas", "detectarRiesgosFinancieros", "simularEscenario",
+            "generarInforme", "generarGrafico", "consultarNormatividad",
+        ]:
+            self.assertIn(f"{tool_name}:", c2, f"Missing typed tool: {tool_name}")
+        self.assertIn("UPTC_NORMATIVE_RAG_DOCS", c2)
+        self.assertIn("isPromptInjectionAttempt", c2)
+        self.assertIn("SpeechRecognition", voice)
+        self.assertIn("speechSynthesis", voice)
+
+    def test_33_app_code_splitting_lazy_imports_active(self):
+        root = Path(__file__).resolve().parent.parent
+        app_tsx = (root / "src/App.tsx").read_text(encoding="utf-8")
+        self.assertGreaterEqual(app_tsx.count("lazy(() => import("), 18)
+        self.assertIn("<Suspense", app_tsx)
+
+    def test_34_derecho_peticion_2dic_deliverables_exist(self):
+        root = Path(__file__).resolve().parent.parent
+        for rel in [
+            "reports/cashflow_intelligence/Oficio_Complemento_Derecho_Peticion_2Dic2026_UPTC.docx",
+            "reports/cashflow_intelligence/Oficio_Complemento_Derecho_Peticion_2Dic2026_UPTC.pdf",
+            "reports/cashflow_intelligence/Anexo_Conciliacion_Num5_10_11_2Dic2026_UPTC.xlsx",
+        ]:
+            p = root / rel
+            self.assertTrue(p.exists() and p.stat().st_size > 1000, f"Missing or empty: {rel}")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

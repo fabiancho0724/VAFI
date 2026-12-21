@@ -1,15 +1,16 @@
 import { useState, useEffect } from 'react';
 import { 
   User, Shield, Bell, Network, ShieldCheck, Key, Save, Upload, Calendar, 
-  FileSpreadsheet, CheckCircle, AlertCircle, Info, Download, RefreshCw, FileText, Check, Users, FolderSync, Activity
+  FileSpreadsheet, CheckCircle, AlertCircle, Info, Download, RefreshCw, FileText, Check, Users, FolderSync, Activity, Cpu
 } from 'lucide-react';
+import { CentavitoAdminObservabilityPanel } from '../components/centavito/CentavitoAdminObservabilityPanel';
 
 export function SettingsScreen({ onNavigate }: { onNavigate: (s: string) => void }) {
-  const [activeTab, setActiveTab] = useState<'upload' | 'templates' | 'profile' | 'api'>('upload');
+  const [activeTab, setActiveTab] = useState<'upload' | 'templates' | 'profile' | 'api' | 'ai_admin'>('upload');
   
   // Cutoff date state
   const [fechaCorte, setFechaCorte] = useState<string>(() => {
-    return localStorage.getItem('vafi_fechaCorte') || '25 de Agosto de 2026';
+    return localStorage.getItem('vafi_fechaCorte') || 'Diciembre 2026 (3 Fuentes)';
   });
   const [saveSuccess, setSaveSuccess] = useState<boolean>(false);
   const [syncStatus, setSyncStatus] = useState<any>(null);
@@ -137,6 +138,12 @@ export function SettingsScreen({ onNavigate }: { onNavigate: (s: string) => void
             className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-bold text-xs uppercase transition-all ${activeTab === 'api' ? 'bg-purple-500/20 text-purple-300 border border-purple-500/30 shadow-lg' : 'text-white/60 hover:bg-white/5 hover:text-white'}`}
           >
             <Network size={16} /> 4. Integraciones SIAF
+          </button>
+          <button 
+            onClick={() => setActiveTab('ai_admin')}
+            className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-bold text-xs uppercase transition-all ${activeTab === 'ai_admin' ? 'bg-[#ffcc29]/20 text-[#ffcc29] border border-[#ffcc29]/35 shadow-lg' : 'text-white/60 hover:bg-white/5 hover:text-white'}`}
+          >
+            <Cpu size={16} /> 5. Observabilidad IA (Centavito)
           </button>
         </div>
 
@@ -449,6 +456,9 @@ export function SettingsScreen({ onNavigate }: { onNavigate: (s: string) => void
               </div>
             </div>
           )}
+
+          {/* TAB 5: OBSERVABILIDAD Y GOBERNANZA IA (CENTAVITO 2.0) */}
+          {activeTab === 'ai_admin' && <CentavitoAdminObservabilityPanel />}
 
         </div>
       </div>
