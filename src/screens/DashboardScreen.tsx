@@ -48,6 +48,7 @@ import {
 import { getInitialDataset, CompactBudgetLine } from '../lib/cashFlowIntelligenceEngine';
 import { getVafiFinancialTruth } from '../lib/vafiFinancialTruthEngine';
 import presupuestoInicial2026Raw from '../data/presupuestoInicial2026.json';
+import gastosInicial2026Raw from '../data/gastosInicial2026.json';
 import { KpiCard, ChartContainer, DataTable, DataTableColumn, StateView } from '../components/ui';
 
 type MonthKey = (typeof ALL_MONTHS_12)[number];
@@ -353,19 +354,70 @@ export function DashboardScreen({ onNavigate }: { onNavigate: (s: string) => voi
   // Fuente única de verdad (Cierre proyectado + Alertas proactivas)
   const financialTruth = useMemo(() => getVafiFinancialTruth(), []);
 
-  // Índice Presupuesto Inicial 2026 ($489.266,9 M)
-  const { inicialByRecurso, inicialByRecConcept } = useMemo(() => {
+  // Índices completos de Valores Iniciales 2026 (Ingresos $489.266,9 M y Gastos $488.993,0 M, excl. UNISALUD)
+  const {
+    inicialIngRows,
+    inicialByRecurso,
+    inicialByUnidadRecurso,
+    inicialByRecCode,
+    inicialByUnidadRecCode,
+    inicialByRecConcept,
+    inicialByUnidadRecConcept,
+  } = useMemo(() => {
     const byRec: Record<string, number> = {};
+    const byUnitRec: Record<string, number> = {};
+    const byRecCode: Record<string, number> = {};
+    const byUnitRecCode: Record<string, number> = {};
     const byRecConc: Record<string, number> = {};
-    const items = presupuestoInicial2026Raw as Array<{ u?: string; c?: string; n?: string; r?: string; v?: number }>;
+    const byUnitRecConc: Record<string, number> = {};
+    const items = (
+      presupuestoInicial2026Raw as Array<{ u?: string; c?: string; n?: string; r?: string; v?: number }>
+    ).filter((row) => !String(row.u || '').toUpperCase().includes('UNISALUD'));
+
+    const normalizedRows: Array<{ unidad: string; codigo: string; concepto: string; recurso: string; valor: number }> = [];
     for (const row of items) {
+      const unidad = String(row.u || '').trim();
+      const codigo = String(row.c || '').trim();
+      const concepto = String(row.n || '').trim().toLowerCase();
       const code = normalizeResourceCodeTS(row.r || '');
       const val = Number(row.v || 0);
+      if (val === 0) continue;
+
+      normalizedRows.push({ unidad, codigo, concepto, recurso: code, valor: val });
       byRec[code] = (byRec[code] || 0) + val;
-      const key = `${code}||${String(row.n || '').trim().toLowerCase()}`;
-      byRecConc[key] = (byRecConc[key] || 0) + val;
+      byUnitRec[`${unidad}||${code}`] = (byUnitRec[`${unidad}||${code}`] || 0) + val;
+      if (codigo) {
+        byRecCode[`${code}||${codigo}`] = (byRecCode[`${code}||${codigo}`] || 0) + val;
+        byUnitRecCode[`${unidad}||${code}||${codigo}`] = (byUnitRecCode[`${unidad}||${code}||${codigo}`] || 0) + val;
+      }
+      byRecConc[`${code}||${concepto}`] = (byRecConc[`${code}||${concepto}`] || 0) + val;
+      byUnitRecConc[`${unidad}||${code}||${concepto}`] = (byUnitRecConc[`${unidad}||${code}||${concepto}`] || 0) + val;
     }
-    return { inicialByRecurso: byRec, inicialByRecConcept: byRecConc };
+    return {
+      inicialIngRows: normalizedRows,
+      inicialByRecurso: byRec,
+      inicialByUnidadRecurso: byUnitRec,
+      inicialByRecCode: byRecCode,
+      inicialByUnidadRecCode: byUnitRecCode,
+      inicialByRecConcept: byRecConc,
+      inicialByUnidadRecConcept: byUnitRecConc,
+    };
+  }, []);
+
+  const inicialGasRows = useMemo(() => {
+    const items = gastosInicial2026Raw as Array<{ u?: string; r?: string; c?: string; v?: number }>;
+    return items
+      .filter((row) => !String(row.u || '').toUpperCase().includes('UNISALUD'))
+      .map((row) => {
+        const codigo = String(row.c || '').trim();
+        return {
+          unidad: String(row.u || '').trim(),
+          recurso: normalizeResourceCodeTS(row.r || ''),
+          codigo,
+          tipoGasto: classifyTipoGastoCCP(codigo),
+          valor: Number(row.v || 0),
+        };
+      });
   }, []);
 
   // Carga en vivo desde las 3 fuentes oficiales (Diciembre 2026, excl. UNISALUD)
@@ -513,6 +565,28 @@ export function DashboardScreen({ onNavigate }: { onNavigate: (s: string) => voi
       .filter((l) => l.isBalance)
       .reduce((s, l) => s + l.aforo, 0);
 
+    // Valores Iniciales 2026 filtrados consistentemente por Macro-Categoría, Recurso y Unidad
+    const inicialIngresos =
+      recursoFiltro === 'Recursos del Balance'
+        ? 0
+        : inicialIngRows
+            .filter((row) => {
+              if (filtroGeneralRecurso !== 'Todos' && row.recurso !== filtroGeneralRecurso) return false;
+              if (filtroMacroCategoria !== 'Todas' && getMacroIngresoGroup(row.recurso) !== filtroMacroCategoria) return false;
+              if (filtroUnidad !== 'Todas' && row.unidad !== filtroUnidad) return false;
+              return true;
+            })
+            .reduce((s, r) => s + r.valor, 0);
+
+    const inicialGastos = inicialGasRows
+      .filter((row) => {
+        if (filtroGeneralRecurso !== 'Todos' && row.recurso !== filtroGeneralRecurso) return false;
+        if (filtroMacroCategoria !== 'Todas' && getMacroIngresoGroup(row.recurso) !== filtroMacroCategoria) return false;
+        if (filtroUnidad !== 'Todas' && row.unidad !== filtroUnidad) return false;
+        return true;
+      })
+      .reduce((s, r) => s + r.valor, 0);
+
     const aforo = useUnitDetail ? aforoDet : aforoRh;
     const recaudo = useUnitDetail ? recaudoDet : recaudoRh;
     const compromiso = useUnitDetail ? compromisoFlujo : compromisoRh;
@@ -523,8 +597,17 @@ export function DashboardScreen({ onNavigate }: { onNavigate: (s: string) => voi
     const dispProy = useUnitDetail ? aforo - compromiso : dispProyRh;
     const cajaHoy = useUnitDetail ? recaudo - pago : cajaHoyRh;
 
+    const modificacionesIngresos = aforo - inicialIngresos;
+    const modificacionesGastos = apropiacionGastos - inicialGastos;
+
     return {
       isUnitOrMonthScoped: useUnitDetail,
+      inicialIngresosM: inicialIngresos / 1e6,
+      modificacionesIngresosM: modificacionesIngresos / 1e6,
+      modificacionesIngresosPct: inicialIngresos > 0 ? (modificacionesIngresos / inicialIngresos) * 100 : 0,
+      inicialGastosM: inicialGastos / 1e6,
+      modificacionesGastosM: modificacionesGastos / 1e6,
+      modificacionesGastosPct: inicialGastos > 0 ? (modificacionesGastos / inicialGastos) * 100 : 0,
       aforoM: aforo / 1e6,
       recaudoM: recaudo / 1e6,
       compromisoM: compromiso / 1e6,
@@ -541,7 +624,18 @@ export function DashboardScreen({ onNavigate }: { onNavigate: (s: string) => voi
       pagoVsCompPct: compromiso > 0 ? (pago / compromiso) * 100 : 0,
       compVsApropPct: apropiacionGastos > 0 ? (compromisoFlujo / apropiacionGastos) * 100 : 0,
     };
-  }, [filteredResumen, filteredIngresosLines, filteredGastosLines, filtroUnidad, selectedMonth]);
+  }, [
+    filteredResumen,
+    filteredIngresosLines,
+    filteredGastosLines,
+    filtroGeneralRecurso,
+    filtroMacroCategoria,
+    filtroUnidad,
+    recursoFiltro,
+    selectedMonth,
+    inicialIngRows,
+    inicialGasRows,
+  ]);
 
   // Serie mensual Ene–Dic 2026 para gráfico evolutivo + Mapa de calor
   const monthlySeries = useMemo(() => {
@@ -570,23 +664,30 @@ export function DashboardScreen({ onNavigate }: { onNavigate: (s: string) => voi
     return active.length ? Math.round((active.reduce((s, x) => s + x.ingresos, 0) / active.length) * 10) / 10 : 0;
   }, [monthlySeries]);
 
-  // Datos de Cascada Presupuestal (Waterfall puente Aforo -> Recaudo -> Disponible -> Caja Teórica)
+  // Datos de Cascada Presupuestal (Waterfall puente Inicial 2026 -> Modificaciones -> Aforo -> Recaudo -> Disponible -> Caja)
   const waterfallData = useMemo(() => {
-    const gapRec = kpis.recaudoM - kpis.aforoM;
+    const modDelta = kpis.aforoM - kpis.inicialIngresosM;
     return [
+      {
+        etapa: 'Inicial 2026',
+        base: 0,
+        delta: Math.round(kpis.inicialIngresosM * 10) / 10,
+        valor: Math.round(kpis.inicialIngresosM * 10) / 10,
+        fill: '#94a3b8',
+      },
+      {
+        etapa: modDelta >= 0 ? 'Adic. / Modif.' : 'Reducciones',
+        base: Math.round(Math.min(kpis.inicialIngresosM, kpis.aforoM) * 10) / 10,
+        delta: Math.round(Math.abs(modDelta) * 10) / 10,
+        valor: Math.round(modDelta * 10) / 10,
+        fill: modDelta >= 0 ? '#4ade80' : '#fb7185',
+      },
       {
         etapa: 'Aforo Vigente',
         base: 0,
         delta: Math.round(kpis.aforoM * 10) / 10,
         valor: Math.round(kpis.aforoM * 10) / 10,
         fill: '#38bdf8',
-      },
-      {
-        etapa: gapRec >= 0 ? 'Exceso Recaudo' : 'Pend. Recaudo',
-        base: Math.round(Math.min(kpis.aforoM, kpis.recaudoM) * 10) / 10,
-        delta: Math.round(Math.abs(gapRec) * 10) / 10,
-        valor: Math.round(gapRec * 10) / 10,
-        fill: gapRec >= 0 ? '#4ade80' : '#fbbf24',
       },
       {
         etapa: 'Recaudo Real',
@@ -608,13 +709,6 @@ export function DashboardScreen({ onNavigate }: { onNavigate: (s: string) => voi
         delta: Math.round(Math.max(0, kpis.dispHoyM) * 10) / 10,
         valor: Math.round(kpis.dispHoyM * 10) / 10,
         fill: kpis.dispHoyM >= 0 ? '#4ade80' : '#fb7185',
-      },
-      {
-        etapa: 'CxP / Rezago (C−P)',
-        base: Math.round(Math.max(0, kpis.dispHoyM) * 10) / 10,
-        delta: Math.round(Math.max(0, kpis.cxpM) * 10) / 10,
-        valor: Math.round(kpis.cxpM * 10) / 10,
-        fill: '#a78bfa',
       },
       {
         etapa: 'Caja Teórica',
@@ -670,19 +764,21 @@ export function DashboardScreen({ onNavigate }: { onNavigate: (s: string) => voi
 
             const conceptAgg = new Map<
               string,
-              { name: string; inicial: number; aforo: number; recaudo: number; isBalance: boolean; unidades: Set<string> }
+              { name: string; codes: Set<string>; inicial: number; aforo: number; recaudo: number; isBalance: boolean; unidades: Set<string> }
             >();
 
             for (const l of recLines) {
               const cName = l.concepto || l.codigo || 'Sin Concepto';
               const existing = conceptAgg.get(cName) || {
                 name: cName,
+                codes: new Set<string>(),
                 inicial: 0,
                 aforo: 0,
                 recaudo: 0,
                 isBalance: l.isBalance,
                 unidades: new Set<string>(),
               };
+              if (l.codigo) existing.codes.add(l.codigo);
               existing.aforo += l.aforo;
               existing.recaudo += selectedMonth === 'Todos' ? l.recaudoEfectivo : l.monthly[selectedMonth] || 0;
               if (l.unidad) existing.unidades.add(l.unidad);
@@ -691,9 +787,22 @@ export function DashboardScreen({ onNavigate }: { onNavigate: (s: string) => voi
 
             const conceptosList = Array.from(conceptAgg.values())
               .map((c) => {
-                const initVal = c.isBalance
-                  ? 0
-                  : inicialByRecConcept[`${recCode}||${c.name.trim().toLowerCase()}`] || 0;
+                let initVal = 0;
+                if (!c.isBalance) {
+                  for (const code of c.codes) {
+                    initVal +=
+                      filtroUnidad !== 'Todas'
+                        ? inicialByUnidadRecCode[`${filtroUnidad}||${recCode}||${code}`] || 0
+                        : inicialByRecCode[`${recCode}||${code}`] || 0;
+                  }
+                  if (initVal === 0) {
+                    const lowName = c.name.trim().toLowerCase();
+                    initVal =
+                      filtroUnidad !== 'Todas'
+                        ? inicialByUnidadRecConcept[`${filtroUnidad}||${recCode}||${lowName}`] || 0
+                        : inicialByRecConcept[`${recCode}||${lowName}`] || 0;
+                  }
+                }
                 const cAforoM = c.aforo / 1e6;
                 const cRecaudoM = c.recaudo / 1e6;
                 const cEjec = cAforoM > 0 ? (cRecaudoM / cAforoM) * 100 : cRecaudoM > 0 ? 100 : 0;
@@ -710,9 +819,11 @@ export function DashboardScreen({ onNavigate }: { onNavigate: (s: string) => voi
               .sort((a, b) => b.recaudo - a.recaudo);
 
             const rInicial =
-              recursoFiltro === 'Recursos del Balance' || filtroUnidad !== 'Todas'
+              recursoFiltro === 'Recursos del Balance'
                 ? 0
-                : (inicialByRecurso[recCode] || 0) / 1e6;
+                : filtroUnidad !== 'Todas'
+                  ? (inicialByUnidadRecurso[`${filtroUnidad}||${recCode}`] || 0) / 1e6
+                  : (inicialByRecurso[recCode] || 0) / 1e6;
             const rAforo =
               useAuthoritativeResumen && rhRow
                 ? rhRow.valor_aforo / 1e6
@@ -757,9 +868,21 @@ export function DashboardScreen({ onNavigate }: { onNavigate: (s: string) => voi
         };
       })
       .filter((g) => Math.abs(g.aforo) > 0.001 || Math.abs(g.recaudo) > 0.001 || Math.abs(g.inicial) > 0.001);
-  }, [filteredResumen, filteredIngresosLines, recursoFiltro, filtroUnidad, selectedMonth, inicialByRecurso, inicialByRecConcept]);
+  }, [
+    filteredResumen,
+    filteredIngresosLines,
+    recursoFiltro,
+    filtroUnidad,
+    selectedMonth,
+    inicialByRecurso,
+    inicialByUnidadRecurso,
+    inicialByRecCode,
+    inicialByUnidadRecCode,
+    inicialByRecConcept,
+    inicialByUnidadRecConcept,
+  ]);
 
-  // Gastos por Macro-Categoría CCP
+  // Gastos por Macro-Categoría CCP (conservando Apropiación Inicial 2026)
   const gastosTiposGroups = useMemo(() => {
     const rhMap = new Map<string, ResumenHoyRowTS>();
     for (const r of resumenHoy) rhMap.set(r.recurso, r);
@@ -769,21 +892,40 @@ export function DashboardScreen({ onNavigate }: { onNavigate: (s: string) => voi
       flujoCompByRec.set(g.recurso, (flujoCompByRec.get(g.recurso) || 0) + g.compromiso);
     }
 
+    const gasIniByTipo = new Map<string, number>();
+    const gasIniByTipoRec = new Map<string, number>();
+    for (const row of inicialGasRows) {
+      if (filtroGeneralRecurso !== 'Todos' && row.recurso !== filtroGeneralRecurso) continue;
+      if (filtroMacroCategoria !== 'Todas' && getMacroIngresoGroup(row.recurso) !== filtroMacroCategoria) continue;
+      if (filtroUnidad !== 'Todas' && row.unidad !== filtroUnidad) continue;
+      gasIniByTipo.set(row.tipoGasto, (gasIniByTipo.get(row.tipoGasto) || 0) + row.valor);
+      const trKey = `${row.tipoGasto}||${row.recurso}`;
+      gasIniByTipoRec.set(trKey, (gasIniByTipoRec.get(trKey) || 0) + row.valor);
+    }
+
     const tipoMap = new Map<
       string,
       {
         name: string;
+        inicial: number;
         apropiacion: number;
         compromiso: number;
         pagoEst: number;
-        recursos: Map<string, { code: string; name: string; apropiacion: number; compromiso: number; pagoEst: number }>;
+        recursos: Map<string, { code: string; name: string; inicial: number; apropiacion: number; compromiso: number; pagoEst: number }>;
       }
     >();
 
     for (const g of filteredGastosLines) {
       const tipo = g.tipoGasto;
       if (!tipoMap.has(tipo)) {
-        tipoMap.set(tipo, { name: tipo, apropiacion: 0, compromiso: 0, pagoEst: 0, recursos: new Map() });
+        tipoMap.set(tipo, {
+          name: tipo,
+          inicial: gasIniByTipo.get(tipo) || 0,
+          apropiacion: 0,
+          compromiso: 0,
+          pagoEst: 0,
+          recursos: new Map(),
+        });
       }
       const bucket = tipoMap.get(tipo)!;
       const rhRow = rhMap.get(g.recurso);
@@ -799,6 +941,7 @@ export function DashboardScreen({ onNavigate }: { onNavigate: (s: string) => voi
         bucket.recursos.set(g.recurso, {
           code: g.recurso,
           name: getResourceDisplayLabel(g.recurso, rhRow?.nombre),
+          inicial: gasIniByTipoRec.get(`${tipo}||${g.recurso}`) || 0,
           apropiacion: 0,
           compromiso: 0,
           pagoEst: 0,
@@ -813,6 +956,7 @@ export function DashboardScreen({ onNavigate }: { onNavigate: (s: string) => voi
     return Array.from(tipoMap.values())
       .map((t) => ({
         name: t.name,
+        inicial: t.inicial / 1e6,
         apropiacion: t.apropiacion / 1e6,
         compromiso: t.compromiso / 1e6,
         pago: t.pagoEst / 1e6,
@@ -820,16 +964,17 @@ export function DashboardScreen({ onNavigate }: { onNavigate: (s: string) => voi
           .map((r) => ({
             code: r.code,
             name: r.name,
+            inicial: r.inicial / 1e6,
             apropiacion: r.apropiacion / 1e6,
             compromiso: r.compromiso / 1e6,
             pago: r.pagoEst / 1e6,
           }))
-          .filter((r) => Math.abs(r.apropiacion) > 0.001 || Math.abs(r.compromiso) > 0.001)
+          .filter((r) => Math.abs(r.apropiacion) > 0.001 || Math.abs(r.compromiso) > 0.001 || Math.abs(r.inicial) > 0.001)
           .sort((a, b) => b.compromiso - a.compromiso),
       }))
-      .filter((t) => Math.abs(t.apropiacion) > 0.001 || Math.abs(t.compromiso) > 0.001)
+      .filter((t) => Math.abs(t.apropiacion) > 0.001 || Math.abs(t.compromiso) > 0.001 || Math.abs(t.inicial) > 0.001)
       .sort((a, b) => b.compromiso - a.compromiso);
-  }, [filteredGastosLines, gastosLines, resumenHoy, selectedMonth]);
+  }, [filteredGastosLines, gastosLines, resumenHoy, selectedMonth, inicialGasRows, filtroGeneralRecurso, filtroMacroCategoria, filtroUnidad]);
 
   // Ejecución de Conceptos de Gasto (ComposedChart)
   const { opReferences, operacionesData, totalOpApropiacion, totalOpCompromiso } = useMemo(() => {
@@ -913,6 +1058,14 @@ export function DashboardScreen({ onNavigate }: { onNavigate: (s: string) => voi
           </div>
         ),
         footerTotal: (rows) => `TOTAL (${rows.length} recursos)`,
+      },
+      {
+        key: 'inicial',
+        label: 'Inicial 2026 ($M)',
+        align: 'right',
+        accessor: (r) => (inicialByRecurso[r.recurso] || 0) / 1e6,
+        render: (r) => <span className="text-slate-300">{fmtM((inicialByRecurso[r.recurso] || 0) / 1e6)}</span>,
+        footerTotal: (rows) => fmtM(rows.reduce((s, r) => s + (inicialByRecurso[r.recurso] || 0), 0) / 1e6),
       },
       {
         key: 'aforo',
@@ -1033,7 +1186,7 @@ export function DashboardScreen({ onNavigate }: { onNavigate: (s: string) => voi
         },
       },
     ],
-    []
+    [inicialByRecurso]
   );
 
   if (dataStage === 'loading') {
@@ -1293,6 +1446,50 @@ export function DashboardScreen({ onNavigate }: { onNavigate: (s: string) => voi
         </div>
       </section>
 
+      {/* Franja de Conservación de Presupuesto Inicial 2026 vs Definitivo Vigente */}
+      <section aria-label="Presupuesto inicial frente a definitivo 2026" className="glass-card rounded-2xl p-4 border border-[#ffcc29]/25 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="bg-white/5 rounded-xl p-3.5 border border-white/10">
+          <span className="text-[10px] font-mono uppercase tracking-wider text-on-surface-variant block">
+            Presupuesto Inicial Ingresos 2026
+          </span>
+          <span className="text-lg font-bold font-mono text-white num-tabular mt-0.5 block">
+            {fmtM(kpis.inicialIngresosM)} <span className="text-xs font-normal text-on-surface-variant">M</span>
+          </span>
+          <span className="text-[10px] font-mono text-slate-400">Aforo inicial aprobado (sin UNISALUD)</span>
+        </div>
+        <div className="bg-white/5 rounded-xl p-3.5 border border-white/10">
+          <span className="text-[10px] font-mono uppercase tracking-wider text-on-surface-variant block">
+            Modificaciones / Adiciones Ingresos
+          </span>
+          <span className={`text-lg font-bold font-mono num-tabular mt-0.5 block ${kpis.modificacionesIngresosM >= 0 ? 'text-[#4ade80]' : 'text-rose-300'}`}>
+            {kpis.modificacionesIngresosM >= 0 ? '+' : ''}{fmtM(kpis.modificacionesIngresosM)} <span className="text-xs font-normal text-on-surface-variant">M</span>
+          </span>
+          <span className="text-[10px] font-mono text-slate-400">
+            {kpis.modificacionesIngresosM >= 0 ? '+' : ''}{kpis.modificacionesIngresosPct.toFixed(1)}% frente al Inicial 2026
+          </span>
+        </div>
+        <div className="bg-white/5 rounded-xl p-3.5 border border-white/10">
+          <span className="text-[10px] font-mono uppercase tracking-wider text-on-surface-variant block">
+            Apropiación Inicial Gastos 2026
+          </span>
+          <span className="text-lg font-bold font-mono text-white num-tabular mt-0.5 block">
+            {fmtM(kpis.inicialGastosM)} <span className="text-xs font-normal text-on-surface-variant">M</span>
+          </span>
+          <span className="text-[10px] font-mono text-slate-400">Apropiación inicial CCP (sin UNISALUD)</span>
+        </div>
+        <div className="bg-white/5 rounded-xl p-3.5 border border-white/10">
+          <span className="text-[10px] font-mono uppercase tracking-wider text-on-surface-variant block">
+            Modificaciones / Adiciones Gastos
+          </span>
+          <span className={`text-lg font-bold font-mono num-tabular mt-0.5 block ${kpis.modificacionesGastosM >= 0 ? 'text-sky-300' : 'text-rose-300'}`}>
+            {kpis.modificacionesGastosM >= 0 ? '+' : ''}{fmtM(kpis.modificacionesGastosM)} <span className="text-xs font-normal text-on-surface-variant">M</span>
+          </span>
+          <span className="text-[10px] font-mono text-slate-400">
+            {kpis.modificacionesGastosM >= 0 ? '+' : ''}{kpis.modificacionesGastosPct.toFixed(1)}% frente a Aprop. Inicial
+          </span>
+        </div>
+      </section>
+
       {/* Grid Ejecutivo de 8 Tarjetas KPI Interactivas */}
       <section aria-label="Indicadores financieros principales" className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <KpiCard
@@ -1300,10 +1497,10 @@ export function DashboardScreen({ onNavigate }: { onNavigate: (s: string) => voi
           value={fmtM(kpis.aforoM)}
           unit="mill. COP"
           tone="info"
-          statusLabel={kpis.isUnitOrMonthScoped ? 'Filtrado (Flujo)' : '22 Recursos'}
-          source="Resumen Hoy.csv"
+          statusLabel={`Inicial ${fmtM(kpis.inicialIngresosM)}M`}
+          source="Inicial 2026 + Resumen Hoy"
           progressPct={100}
-          detailHint="Ver composición por fuente ↓"
+          detailHint="Ver Inicial vs Aforo por fuente ↓"
           onClick={() => scrollToSection('sec-ingresos')}
         />
         <KpiCard
@@ -1322,8 +1519,8 @@ export function DashboardScreen({ onNavigate }: { onNavigate: (s: string) => voi
           value={fmtM(kpis.apropiacionM)}
           unit="mill. COP"
           tone="neutral"
-          statusLabel={`Ejec. ${kpis.compVsApropPct.toFixed(1)}%`}
-          source="Gastos Flujo(1).csv"
+          statusLabel={`Inicial ${fmtM(kpis.inicialGastosM)}M · Ejec ${kpis.compVsApropPct.toFixed(1)}%`}
+          source="Inicial 2026 + Gastos Flujo"
           progressPct={kpis.compVsApropPct}
           detailHint="Ver grupos CCP de gasto ↓"
           onClick={() => scrollToSection('sec-gastos')}
@@ -1578,8 +1775,8 @@ export function DashboardScreen({ onNavigate }: { onNavigate: (s: string) => voi
         <div className="xl:col-span-5">
           <ChartContainer
             title="Cascada de Equilibrio Presupuestal (Waterfall)"
-            subtitle="¿Cómo se conecta el Aforo con el Recaudo, Compromisos, Disponible Hoy y Caja Teórica?"
-            sourceLabel="Resumen Hoy.csv"
+            subtitle="¿Cómo evoluciona el Presupuesto Inicial 2026 hasta el Aforo Vigente, Recaudo, Compromisos, Disponible y Caja Teórica?"
+            sourceLabel="Presupuesto Inicial 2026 + Resumen Hoy.csv"
             cutoffLabel={fechaCorteHeader}
             exportFileName="vafi_cascada_equilibrio_2026"
             data={waterfallData}
@@ -1587,7 +1784,7 @@ export function DashboardScreen({ onNavigate }: { onNavigate: (s: string) => voi
               { key: 'etapa', label: 'Etapa del Puente' },
               { key: 'valor', label: 'Valor ($M COP)', align: 'right', format: (v) => fmtM(Number(v)) },
             ]}
-            footerNote="Caja Teórica = Recaudo Efectivo − Pagos Efectivos = Disponible Hoy + Compromisos Pendientes de Pago (C − P)."
+            footerNote="Puente completo: Inicial 2026 + Adiciones/Modificaciones = Aforo Vigente; Caja Teórica = Recaudo Efectivo − Pagos Efectivos."
           >
             <div className="h-[340px] w-full">
               <ResponsiveContainer width="100%" height="100%">
@@ -2174,9 +2371,20 @@ export function DashboardScreen({ onNavigate }: { onNavigate: (s: string) => voi
                   <div className="flex-1 flex flex-col justify-between">
                     <div>
                       <h4 className="text-xl font-display font-bold text-white mb-1">{gasto.name}</h4>
-                      <p className="text-[10px] text-on-surface-variant font-mono tracking-widest uppercase mb-5">
-                        Apropiación: {fmtM(gasto.apropiacion)} M
-                      </p>
+                      <div className="grid grid-cols-2 gap-2 bg-white/5 p-2.5 rounded-xl border border-white/10 mb-4 mt-2">
+                        <div>
+                          <span className="text-[10px] text-on-surface-variant block">Inicial 2026</span>
+                          <span className="text-xs font-bold font-mono text-white num-tabular">
+                            {fmtM(gasto.inicial)} <span className="text-[10px] text-on-surface-variant">M</span>
+                          </span>
+                        </div>
+                        <div>
+                          <span className="text-[10px] text-on-surface-variant block">Apropiación Vigente</span>
+                          <span className="text-xs font-bold font-mono text-sky-300 num-tabular">
+                            {fmtM(gasto.apropiacion)} <span className="text-[10px] text-on-surface-variant">M</span>
+                          </span>
+                        </div>
+                      </div>
                     </div>
 
                     <div className="space-y-3">
@@ -2261,9 +2469,10 @@ export function DashboardScreen({ onNavigate }: { onNavigate: (s: string) => voi
                       <div className="mt-4 space-y-2 max-h-[300px] overflow-y-auto pr-2 custom-scrollbar">
                         <div className="flex justify-between items-center px-3 py-1.5 text-[10px] font-mono text-on-surface-variant/75 uppercase">
                           <span className="flex-1">Recurso</span>
-                          <span className="w-24 text-right">Apropiación</span>
-                          <span className="w-24 text-right">Compromiso</span>
-                          <span className="w-24 text-right">Pago Est.</span>
+                          <span className="w-20 text-right">Inicial</span>
+                          <span className="w-20 text-right">Aprop.</span>
+                          <span className="w-20 text-right">Comp.</span>
+                          <span className="w-20 text-right">Pago Est.</span>
                         </div>
                         {gasto.recursos.map((rec) => (
                           <button
@@ -2274,16 +2483,19 @@ export function DashboardScreen({ onNavigate }: { onNavigate: (s: string) => voi
                             }
                             className="flex justify-between items-center bg-white/5 hover:bg-white/10 transition-colors px-3 py-2.5 rounded-lg w-full text-left cursor-pointer"
                           >
-                            <span className="text-xs text-white truncate flex-1 mr-3" title={rec.name}>
+                            <span className="text-xs text-white truncate flex-1 mr-2" title={rec.name}>
                               {rec.name}
                             </span>
-                            <span className="text-xs font-mono text-sky-300 w-24 text-right num-tabular">
+                            <span className="text-xs font-mono text-slate-300 w-20 text-right num-tabular">
+                              {fmtM(rec.inicial)}M
+                            </span>
+                            <span className="text-xs font-mono text-sky-300 w-20 text-right num-tabular">
                               {fmtM(rec.apropiacion)}M
                             </span>
-                            <span className="text-xs font-mono text-on-surface-variant w-24 text-right num-tabular">
+                            <span className="text-xs font-mono text-on-surface-variant w-20 text-right num-tabular">
                               {fmtM(rec.compromiso)}M
                             </span>
-                            <span className="text-xs font-bold text-secondary w-24 text-right num-tabular">
+                            <span className="text-xs font-bold text-secondary w-20 text-right num-tabular">
                               {fmtM(rec.pago)}M
                             </span>
                           </button>
