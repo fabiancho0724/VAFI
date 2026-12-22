@@ -674,6 +674,26 @@ class TestCentavito4JarvisEdition(unittest.TestCase):
             self.assertTrue(p.exists(), f"Falta entregable documental obligatorio: {name}")
             self.assertGreater(p.stat().st_size, 600, f"Entregable documental vacío o incompleto: {name}")
 
+    def test_49_dashboard_preserves_2026_initial_values_ingresos_and_gastos(self):
+        dash = (self.root / "src/screens/DashboardScreen.tsx").read_text(encoding="utf-8")
+        for marker in [
+            "presupuestoInicial2026.json",
+            "gastosInicial2026.json",
+            "inicialIngresosM",
+            "inicialGastosM",
+            "Presupuesto Inicial Ingresos 2026",
+            "Apropiación Inicial Gastos 2026",
+            "Inicial 2026 ($M)",
+            "inicialByUnidadRecurso",
+        ]:
+            self.assertIn(marker, dash, f"Falta conservación de valores iniciales en DashboardScreen: {marker}")
+
+        import json
+        g_ini = json.loads((self.root / "src/data/gastosInicial2026.json").read_text(encoding="utf-8"))
+        tot_g = sum(float(x["v"]) for x in g_ini)
+        self.assertGreater(tot_g, 488_000_000_000)
+        self.assertLess(tot_g, 490_000_000_000)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
