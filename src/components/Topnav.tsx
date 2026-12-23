@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo, useRef } from 'react';
 import { cn } from '../lib/utils';
 import { Bot, Calendar, ChevronRight, Home, Menu, Moon, Search, Sun, Upload } from 'lucide-react';
 import { NAV_ITEM_BY_SCREEN } from './Sidebar';
+import { applyThemePreference, getStoredThemePreference, resolveTheme, subscribeThemeChanges } from '../lib/theme';
 
 interface TopnavProps {
   isPinned: boolean;
@@ -53,16 +54,18 @@ export function Topnav({
   );
   const [searchQuery, setSearchQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
-  const [theme, setTheme] = useState<'dark' | 'light'>(() => {
-    const saved = localStorage.getItem('vafi_theme');
-    return saved === 'light' ? 'light' : 'dark';
-  });
+  const [theme, setTheme] = useState<'dark' | 'light'>(() => resolveTheme(getStoredThemePreference()));
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    document.documentElement.setAttribute('data-theme', theme);
-    localStorage.setItem('vafi_theme', theme);
-  }, [theme]);
+    return subscribeThemeChanges((_pref, resolved) => setTheme(resolved));
+  }, []);
+
+  const toggleTheme = () => {
+    const next = theme === 'dark' ? 'light' : 'dark';
+    setTheme(next);
+    applyThemePreference(next);
+  };
 
   useEffect(() => {
     const updateFecha = () => {
@@ -226,7 +229,7 @@ export function Topnav({
 
         <button
           type="button"
-          onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+          onClick={toggleTheme}
           aria-label={theme === 'dark' ? 'Activar modo claro' : 'Activar modo oscuro'}
           title={theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
           className="p-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 transition-all cursor-pointer"

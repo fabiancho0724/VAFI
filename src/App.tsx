@@ -1,6 +1,7 @@
 import React, { Component, ErrorInfo, lazy, ReactNode, Suspense, useEffect, useState } from 'react';
 import { Layout } from './components/Layout';
 import { CoverScreen } from './screens/CoverScreen';
+import { applyThemePreference, getStoredThemePreference, subscribeThemeChanges } from './lib/theme';
 
 // Code-splitting por ruta (VAFI 3.0 — 100% rutas cubiertas en React.lazy)
 const DashboardScreen = lazy(() => import('./screens/DashboardScreen').then((m) => ({ default: m.DashboardScreen })));
@@ -123,9 +124,9 @@ export default function App() {
   const [currentScreen, setCurrentScreen] = useState<string>(getInitialScreenFromHash);
 
   useEffect(() => {
-    // Restaurar preferencia de tema al arrancar en cualquier ruta (incluyendo portada)
-    const savedTheme = localStorage.getItem('vafi_theme');
-    document.documentElement.setAttribute('data-theme', savedTheme === 'light' ? 'light' : 'dark');
+    // Restaurar preferencia de tema (claro / oscuro / sistema) al arrancar en cualquier ruta
+    applyThemePreference(getStoredThemePreference());
+    return subscribeThemeChanges(() => {});
   }, []);
 
   useEffect(() => {
