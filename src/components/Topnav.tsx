@@ -21,6 +21,7 @@ const GLOBAL_SEARCH_ITEMS: { label: string; category: string; target: string; ke
   { label: 'Proyección Multivigencia (1–20 años IPC/ICES)', category: 'Módulo', target: 'multiyear', keywords: 'multivigencia largo plazo ices ipc 2027 2030' },
   { label: 'Presupuesto General', category: 'Módulo', target: 'presupuesto', keywords: 'presupuesto rubros apropiacion' },
   { label: 'Posgrados (Recurso R31 y Regla del 40%)', category: 'Módulo', target: 'posgrados', keywords: 'posgrados r31 40% facultades matriculas acuerdo 007' },
+  { label: 'Simulador de Posgrados — VAFI Posgrados 360°', category: 'Laboratorio', target: 'simulador-posgrados', keywords: 'simulador posgrados 360 vbci vcap iaep creditos elasticidad monte carlo 41000 van pareto smlmv' },
   { label: 'Nómina Institucional (2.1.1)', category: 'Módulo', target: 'nomina', keywords: 'nomina personal 2.1.1 salarios primas prestaciones' },
   { label: 'Horas Cátedra (Acuerdo 015 de 2009)', category: 'Módulo', target: 'catedra', keywords: 'catedra escalafon acuerdo 015 docentes' },
   { label: 'Costeo de Programa Académico', category: 'Módulo', target: 'budget', keywords: 'costeo programa punto equilibrio matricula' },

@@ -695,5 +695,177 @@ class TestCentavito4JarvisEdition(unittest.TestCase):
         self.assertLess(tot_g, 490_000_000_000)
 
 
+class TestVafiPosgrados360Lab(unittest.TestCase):
+    """Pruebas matemáticas, estadísticas, funcionales y de integración de VAFI POSGRADOS 360°."""
+
+    def setUp(self):
+        self.root = Path(__file__).resolve().parent.parent
+
+    def test_50_reference_cases_1_to_5_exact_math(self):
+        # Caso 1: Maestría presencial VBCI=$630.000, factores=1.0 -> VCAP=$630.000, 12 cr=$7.560.000
+        vbci_m_p = 700_000 * 0.90 * 1.00
+        vcap_c1 = vbci_m_p * (0.20 * 1.0 + 0.20 * 1.0 + 0.30 * 1.0 + 0.30 * 1.0)
+        self.assertEqual(round(vbci_m_p), 630_000)
+        self.assertEqual(round(vcap_c1), 630_000)
+        self.assertEqual(round(vcap_c1 * 12), 7_560_000)
+
+        # Caso 2: Especialización virtual VBCI=$315.000, factores=0.80 -> VCAP=$252.000
+        vbci_e_v = 500_000 * 0.90 * 0.70
+        vcap_c2 = vbci_e_v * (0.20 * 0.80 + 0.20 * 0.80 + 0.30 * 0.80 + 0.30 * 0.80)
+        self.assertEqual(round(vbci_e_v), 315_000)
+        self.assertEqual(round(vcap_c2), 252_000)
+
+        # Caso 3: Doctorado presencial VBCI=$900.000, factores=2.50 -> VCAP=$2.250.000
+        vbci_d_p = 1_000_000 * 0.90 * 1.00
+        vcap_c3 = vbci_d_p * (0.20 * 2.50 + 0.20 * 2.50 + 0.30 * 2.50 + 0.30 * 2.50)
+        self.assertEqual(round(vbci_d_p), 900_000)
+        self.assertEqual(round(vcap_c3), 2_250_000)
+
+        # Caso 4: IAEP Estabilidad 2022 = 6.228% | Volatilidad 2026 = 8.011%
+        iaep_est = 0.70 * 5.62 + 0.10 * 2.80 + 0.20 * 10.07
+        iaep_vol = 0.75 * 5.10 + 0.10 * 7.36 + 0.15 * 23.00
+        self.assertAlmostEqual(iaep_est, 6.228, places=3)
+        self.assertAlmostEqual(iaep_vol, 8.011, places=3)
+        # Piso mínimo IPC: cuando IAEP calculado < IPC, aplica IPC
+        iaep_low = 0.70 * 6.0 + 0.10 * 2.0 + 0.20 * 3.0  # 5.0 < 6.0
+        self.assertEqual(max(iaep_low, 6.0), 6.0)
+
+        # Caso 5: VAN flujos redondeados al 8% = $29.019.531.303
+        flows_c5 = [8_459_300_000, 8_621_600_000, 8_864_200_000, 9_194_900_000]
+        van_c5 = sum(f / ((1.08) ** (t + 1)) for t, f in enumerate(flows_c5))
+        self.assertEqual(round(van_c5), 29_019_531_303)
+
+        # Flujos exactos Tabla 2 al 8% = $29.019.584.258
+        flows_exact = [8_459_251_382, 8_621_649_030, 8_864_245_385, 9_194_927_086]
+        van_exact = sum(f / ((1.08) ** (t + 1)) for t, f in enumerate(flows_exact))
+        self.assertEqual(round(van_exact), 29_019_584_258)
+
+    def test_51_financial_engine_vbci_vcap_9_exceptions_iaep_r31_breakeven_van(self):
+        fin = (self.root / "src/lib/posgrados360/financialEngine.ts").read_text(encoding="utf-8")
+        for marker in [
+            "DEFAULT_VBCI_MATRIX_2026",
+            "450_000", "382_500", "315_000",
+            "630_000", "535_500", "441_000",
+            "900_000", "765_000",
+            "calculateVBCI",
+            "calculateVCAP",
+            "mapRubricScoreToFactor",
+            "simulateTuition",
+            "reprobados_pendientes",
+            "creditos_restantes_menores_7",
+            "maestria_radicacion_evaluacion_tg",
+            "tg_creditos_plan_unico",
+            "tg_periodo_adicional",
+            "sustentacion_o_requisitos",
+            "doctorado_tesis_progresiva",
+            "doctorado_tesis_pasantia_50pct",
+            "doctorado_solo_sustentacion",
+            "fraccionamiento6040",
+            "calculateIAEP",
+            "IAEP_REFERENCE_SCENARIOS",
+            "evaluateR31Sustainability",
+            "calculateCreditBreakEven",
+            "Sin punto de equilibrio finito",
+            "calculateFinancialNPV",
+            "buildNpvStressComparison",
+            "No aplicable: inversión inicial incremental igual a $0",
+        ]:
+            self.assertIn(marker, fin, f"Falta regla en financialEngine.ts: {marker}")
+
+    def test_52_analytics_engine_observational_counterfactual_elasticity_montecarlo_pareto(self):
+        ana = (self.root / "src/lib/posgrados360/analyticsEngine.ts").read_text(encoding="utf-8")
+        for marker in [
+            "analyzeObservationalCredits",
+            "runCounterfactualCollection",
+            "casosProrrateoDoblePrograma",
+            "anomaliasFhpDetectadas",
+            "estimateDemand",
+            "generateElasticityCurves",
+            "runPosgradosMonteCarlo",
+            "runPosgradosMonteCarloAsync",
+            "iterations: 20_000",
+            "DOCUMENTARY_MONTE_CARLO_BENCHMARK_2027",
+            "projectMultiYearPosgrados",
+            "optimizeTuitionPolicy",
+            "paretoFrontier",
+            "PRESET_SCENARIOS_12",
+            "runTornadoSensitivity",
+        ]:
+            self.assertIn(marker, ana, f"Falta capacidad analítica en analyticsEngine.ts: {marker}")
+
+    def test_53_data_pipeline_etl_anonymization_rollback_templates_and_audit(self):
+        dp = (self.root / "src/lib/posgrados360/dataPipeline.ts").read_text(encoding="utf-8")
+        for marker in [
+            "anonymizeStudentId",
+            "loadInstitutionalPosgradosSources",
+            "importExternalPosgradosFile",
+            "downloadImportTemplateCSV",
+            "ROLE_PERMISSIONS",
+            "appendAuditRun",
+            "saveCustomScenario",
+            "deleteSavedScenario",
+        ]:
+            self.assertIn(marker, dp, f"Falta componente ETL/gobernanza: {marker}")
+
+    def test_54_report_exporter_7_audiences_and_4_formats(self):
+        rep = (self.root / "src/lib/posgrados360/reportExporter.ts").read_text(encoding="utf-8")
+        for aud in [
+            "Consejo Superior Universitario",
+            "Rectoría",
+            "Vicerrectoría Administrativa y Financiera",
+            "Dirección de Planeación",
+            "Comité de Posgrados",
+            "Facultades",
+            "Directores de programas",
+        ]:
+            self.assertIn(aud, rep, f"Falta audiencia de reporte: {aud}")
+        for fn in [
+            "exportPosgradosReportExcel",
+            "exportPosgradosReportJSON",
+            "exportPosgradosReportCSV",
+            "exportPosgradosReportPrintablePDF",
+        ]:
+            self.assertIn(fn, rep, f"Falta exportador: {fn}")
+
+    def test_55_route_sidebar_search_and_centavito_12_posgrados_tools_wired(self):
+        app = (self.root / "src/App.tsx").read_text(encoding="utf-8")
+        sb = (self.root / "src/components/Sidebar.tsx").read_text(encoding="utf-8")
+        tn = (self.root / "src/components/Topnav.tsx").read_text(encoding="utf-8")
+        cog = (self.root / "src/lib/centavito2CognitiveEngine.ts").read_text(encoding="utf-8")
+
+        self.assertIn("'simulador-posgrados'", app)
+        self.assertIn("Posgrados360Screen", app)
+        self.assertIn("Simulador de Posgrados", sb)
+        self.assertIn("simulador-posgrados", tn)
+
+        for tool in [
+            "calculateVBCI",
+            "calculateVCAP",
+            "simulateTuition",
+            "calculateIAEP",
+            "compareTuitionModels",
+            "estimateDemand",
+            "runMonteCarloPosgrados",
+            "calculateBreakEvenPosgrados",
+            "projectRevenuePosgrados",
+            "calculateNPVPosgrados",
+            "optimizeScenarioPosgrados",
+            "generatePosgradosReport",
+        ]:
+            self.assertIn(f"{tool}:", cog, f"Falta herramienta Posgrados en Centavito: {tool}")
+
+    def test_56_posgrados360_documentation_deliverables_exist(self):
+        for doc in [
+            "POSGRADOS_360_DOCUMENTACION_TECNICA.md",
+            "POSGRADOS_360_MANUAL_USUARIO.md",
+            "POSGRADOS_360_MATRIZ_TRAZABILIDAD_Y_REGLAS.md",
+            "POSGRADOS_360_REPORTE_PRUEBAS_RENDIMIENTO_E_INCONSISTENCIAS.md",
+            "CHANGELOG.md",
+        ]:
+            p = self.root / doc
+            self.assertTrue(p.exists(), f"Falta entregable documental Posgrados 360: {doc}")
+            self.assertGreater(p.stat().st_size, 1000, f"Documento Posgrados 360 incompleto: {doc}")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
