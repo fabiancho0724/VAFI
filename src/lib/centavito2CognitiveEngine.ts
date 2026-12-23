@@ -37,6 +37,24 @@ import {
   ProactiveFinancialAlert,
   VafiFinancialTruthSnapshot,
 } from './vafiFinancialTruthEngine';
+import {
+  buildNpvStressComparison,
+  calculateCreditBreakEven,
+  calculateIAEP,
+  calculateVBCI,
+  calculateVCAP,
+  DOCUMENTARY_VAN_BENCHMARKS,
+  IAEP_REFERENCE_SCENARIOS,
+  simulateTuition,
+} from './posgrados360/financialEngine';
+import {
+  DEFAULT_MONTE_CARLO_CONFIG,
+  DOCUMENTARY_SMLMV_VS_CREDITS_107,
+  estimateDemand,
+  optimizeTuitionPolicy,
+  projectMultiYearPosgrados,
+  runPosgradosMonteCarlo,
+} from './posgrados360/analyticsEngine';
 
 // ============================================================================
 // CONTRATOS TIPADOS DE LAS 5 CAPAS COGNITIVAS
@@ -93,7 +111,20 @@ export type CentavitoToolName =
   | 'generarTabla'
   | 'generarConceptoFinanciero'
   | 'calcularEstadisticaDescriptiva'
-  | 'ejecutarMonteCarlo';
+  | 'ejecutarMonteCarlo'
+  // 12 herramientas especializadas VAFI Posgrados 360° (Total: 50)
+  | 'calculateVBCI'
+  | 'calculateVCAP'
+  | 'simulateTuition'
+  | 'calculateIAEP'
+  | 'compareTuitionModels'
+  | 'estimateDemand'
+  | 'runMonteCarloPosgrados'
+  | 'calculateBreakEvenPosgrados'
+  | 'projectRevenuePosgrados'
+  | 'calculateNPVPosgrados'
+  | 'optimizeScenarioPosgrados'
+  | 'generatePosgradosReport';
 
 export interface CentavitoToolMeta {
   name: CentavitoToolName;
@@ -142,6 +173,18 @@ export const CENTAVITO_TOOL_CATALOG: CentavitoToolMeta[] = [
   { name: 'generarConceptoFinanciero', category: 'comunicacion', description: 'Redacta borrador de concepto técnico financiero (marcado explícitamente como borrador).', readOnly: true, deterministic: true },
   { name: 'calcularEstadisticaDescriptiva', category: 'estadistica', description: 'Media, mediana, percentiles, CV, regresión OLS y backtesting walk-forward (SMA/SES/Holt).', readOnly: true, deterministic: true },
   { name: 'ejecutarMonteCarlo', category: 'simulacion', description: 'Simulación Monte Carlo determinística (N=1.000, semilla fija) con bandas P10/P50/P90.', readOnly: true, deterministic: true },
+  { name: 'calculateVBCI', category: 'calculo', description: 'Calcula Valor Base del Crédito Institucional (VBCI = 0,90 × PVI × k_modalidad).', readOnly: true, deterministic: true },
+  { name: 'calculateVCAP', category: 'calculo', description: 'Calcula Valor del Crédito por Programa (VCAP) ponderado por CP, C, E y P en [0,80; 2,50].', readOnly: true, deterministic: true },
+  { name: 'simulateTuition', category: 'simulacion', description: 'Simula liquidación individual de matrícula con 9 excepciones académicas y fraccionamiento 60/40.', readOnly: true, deterministic: true },
+  { name: 'calculateIAEP', category: 'calculo', description: 'Calcula Índice de Ajuste Económico de Posgrados (IAEP) con pesos normalizados y piso IPC.', readOnly: true, deterministic: true },
+  { name: 'compareTuitionModels', category: 'calculo', description: 'Compara recaudo y matrícula entre esquema tradicional SMLMV y modelo por créditos.', readOnly: true, deterministic: true },
+  { name: 'estimateDemand', category: 'estadistica', description: 'Estima impacto en demanda y recaudo bajo elasticidad precio-demanda (ε = -1,19 ref.).', readOnly: true, deterministic: true },
+  { name: 'runMonteCarloPosgrados', category: 'simulacion', description: 'Ejecuta simulación estocástica Monte Carlo (20.000 iter.) sobre meta de $41.000 M.', readOnly: true, deterministic: true },
+  { name: 'calculateBreakEvenPosgrados', category: 'calculo', description: 'Calcula créditos y estudiantes de equilibrio y semáforo de viabilidad por programa.', readOnly: true, deterministic: true },
+  { name: 'projectRevenuePosgrados', category: 'simulacion', description: 'Proyección multivigencia 2027–2036 (nominal/real) SMLMV vs Créditos vs Transición.', readOnly: true, deterministic: true },
+  { name: 'calculateNPVPosgrados', category: 'calculo', description: 'Calcula VAN 2027–2030 al 8% E.A. bajo estrés estático y costeo dinámico ABC.', readOnly: true, deterministic: true },
+  { name: 'optimizeScenarioPosgrados', category: 'simulacion', description: 'Optimiza política tarifaria de posgrados y extrae frontera de Pareto.', readOnly: true, deterministic: true },
+  { name: 'generatePosgradosReport', category: 'comunicacion', description: 'Prepara reporte institucional de 16 secciones para 7 audiencias UPTC.', readOnly: true, deterministic: true },
 ];
 
 export interface CentavitoAppContext {
@@ -1068,6 +1111,106 @@ export function createCentavitoToolset(truth: VafiFinancialTruthSnapshot) {
         rezagoTotal: k.rezagoTotalCierre,
         trials,
       }),
+
+    // --- 12 HERRAMIENTAS ESPECIALIZADAS VAFI POSGRADOS 360° ---
+    calculateVBCI: (nivel: 'especializacion' | 'maestria' | 'doctorado' = 'maestria', modalidad: 'presencial' | 'hibrida' | 'virtual' = 'presencial') =>
+      calculateVBCI({ nivel, modalidad }),
+    calculateVCAP: (vbci = 630_000, cp = 1, c = 1, e = 1, p = 1) =>
+      calculateVCAP({ vbci, cp, c, e, p }),
+    simulateTuition: (creditos = 12, vcap = 630_000) =>
+      simulateTuition({
+        facultad: 'CIENCIAS ECONÓMICAS',
+        programa: 'MAESTRÍA DE REFERENCIA',
+        codigoSnies: '104521',
+        sede: 'TUNJA',
+        nivel: 'maestria',
+        modalidad: 'presencial',
+        periodo: '2027-1',
+        cohorte: '2027-I',
+        vcap,
+        creditosPlanTotal: 48,
+        creditosInscritos: creditos,
+        creditosPendientes: 24,
+        situacionAcademica: 'ordinaria',
+      }),
+    calculateIAEP: (ipcPct = 5.1, icesPct = 7.36, smlmvVarPct = 23.0, wIpc = 0.75, wIces = 0.1, wSmlmv = 0.15) =>
+      calculateIAEP({ ipcPct, icesPct, smlmvVarPct, wIpc, wIces, wSmlmv }),
+    compareTuitionModels: () => ({
+      baseProgramas: 107,
+      baseRegistros: 6945,
+      totSmlmv: 40_015_592_841,
+      totCreditos: 37_276_313_252,
+      varPct: -6.85,
+      niveles: DOCUMENTARY_SMLMV_VS_CREDITS_107,
+    }),
+    estimateDemand: (priceDeltaPct = 5, elasticidad = -1.19) =>
+      estimateDemand({
+        demandaBase: 7143,
+        precioBase: 630_000,
+        precioNuevo: 630_000 * (1 + priceDeltaPct / 100),
+        elasticidad,
+        creditosPromedio: 11.45,
+        fhp: 0.85,
+      }),
+    runMonteCarloPosgrados: (iterations = 20_000) =>
+      runPosgradosMonteCarlo({ ...DEFAULT_MONTE_CARLO_CONFIG, iterations }),
+    calculateBreakEvenPosgrados: (vcap = 630_000, fixedCosts = 42_000_000, varCost = 145_000) =>
+      calculateCreditBreakEven({
+        vcap,
+        factorEfectivoPago: 0.85,
+        deduccionCentralPct: 45.5,
+        costoVariableUnitarioPorCredito: varCost,
+        costosFijosPeriodo: fixedCosts,
+        creditosProyectadosPeriodo: 260,
+        creditosPromedioPorEstudiante: 12,
+      }),
+    projectRevenuePosgrados: (horizonYears = 10) =>
+      projectMultiYearPosgrados({
+        startYear: 2027,
+        horizonYears,
+        baseYear: 2026,
+        baseStudents: 6897,
+        baseRevenue2026: 45_472_060_134,
+        avgCreditsPerStudentYear: 23,
+        ipcPct: 5.1,
+        icesPct: 5.8,
+        smlmvVarPct: 8.0,
+        wIpc: 0.7,
+        wIces: 0.1,
+        wSmlmv: 0.2,
+        elasticidad: -1.19,
+        crecimientoOrganicoPct: 0.5,
+        deduccionCentralPct: 45.5,
+        costosDirectosPct: 35.0,
+        transitionRampPctPerYear: [40, 75, 100, 100, 100, 100, 100, 100, 100, 100],
+        initialCreditDiscountVsSmlmvPct: -6.85,
+      }),
+    calculateNPVPosgrados: (mode: 'abc_dynamic' | 'static' = 'abc_dynamic', tasa = 8) =>
+      buildNpvStressComparison({
+        baseFlows: DOCUMENTARY_VAN_BENCHMARKS.baseAnnualFlowsExact,
+        tasaDescuentoPct: tasa,
+        inversionInicial: 0,
+        mode,
+      }),
+    optimizeScenarioPosgrados: (objective: 'max_recaudo' | 'max_estudiantes' | 'max_excedente' | 'min_riesgo' = 'max_recaudo') =>
+      optimizeTuitionPolicy({
+        vbci: 630_000,
+        precioReferenciaActual: 680_000,
+        demandaBase: 7143,
+        creditosPromedio: 11.45,
+        elasticidad: -1.19,
+        fhpBase: 0.85,
+        deduccionCentralPct: 45.5,
+        costosDirectosBasePct: 35.0,
+        metaRecaudo: 41_000_000_000,
+        objective,
+      }),
+    generatePosgradosReport: (audience = 'Consejo Superior Universitario') => ({
+      disponible: true,
+      audiencia: audience,
+      secciones: 16,
+      formatos: ['PDF institucional', 'Excel (.xlsx)', 'CSV', 'JSON'],
+    }),
   };
 }
 
@@ -1182,7 +1325,150 @@ export function runCentavito2Query(
   // =========================================================================
   // CAPA DE RAZONAMIENTO Y EJECUCIÓN DETERMINÍSTICA
   // =========================================================================
-  if (q.includes('monte carlo') || q.includes('probabilid') || q.includes('percentil') || q.includes('banda de incertidumbre')) {
+  if (
+    q.includes('vbci') ||
+    q.includes('vcap') ||
+    q.includes('iaep') ||
+    q.includes('41.000') ||
+    q.includes('41000') ||
+    q.includes('valor del credito') ||
+    q.includes('punto de equilibrio') ||
+    q.includes('2036') ||
+    q.includes('van ') ||
+    q.includes('van 2027') ||
+    q.includes('smlmv') ||
+    q.includes('salario minimo') ||
+    q.includes('elasticidad') ||
+    q.includes('cuantos estudiantes perderiamos') ||
+    ctx.currentScreen === 'simulador-posgrados'
+  ) {
+    intent = 'sensibilidad_r31';
+    if (q.includes('41.000') || q.includes('41000') || q.includes('monte carlo') || q.includes('meta')) {
+      const mc = trackTool('runMonteCarloPosgrados', () => tools.runMonteCarloPosgrados(20_000));
+      suggestedAvatarState = mc.probIncumplimientoAnualPct > 35 ? 'alert' : 'positive';
+      respExec =
+        `En la simulación **Monte Carlo de Posgrados (${mc.iterations.toLocaleString('es-CO')} iteraciones, semilla ${mc.seed})** frente a la meta anual de **${fmtCOPM(mc.metaAnual)}**, ` +
+        `la mediana anual simulada es **${fmtCOPM(mc.medianaAnual)}** (intervalo central 90% P5–P95: ${fmtCOPM(mc.p5)} a ${fmtCOPM(mc.p95)}) ` +
+        `con una **probabilidad anual de incumplimiento del ${mc.probIncumplimientoAnualPct}%** (S1: ${mc.probIncumplimientoS1Pct}% vs S2: ${mc.probIncumplimientoS2Pct}%; benchmark documental 2027: mediana $42.644 M y riesgo anual 30,8%).`;
+      datos = [
+        { label: 'Meta Anual Posgrados 2027', valor: fmtCOPM(mc.metaAnual), tag: 'DATO_VERIFICADO' },
+        { label: 'Mediana Simulada (P50)', valor: fmtCOPM(mc.medianaAnual), tag: 'PROYECCION_ESTADISTICA' },
+        { label: 'Intervalo 90% (P5–P95)', valor: `${fmtCOPM(mc.p5)} – ${fmtCOPM(mc.p95)}`, tag: 'PROYECCION_ESTADISTICA' },
+        { label: 'Prob. Incumplimiento Anual', valor: `${mc.probIncumplimientoAnualPct}%`, tag: 'PROYECCION_ESTADISTICA' },
+      ];
+      analisis = `Cada iteración consolida primero el año completo (S1 + S2) antes de calcular percentiles; duración de corrida: ${mc.durationMs} ms.`;
+      interpretacion = 'El primer semestre concentra mayor riesgo estacional; se recomienda colchón de liquidez con excedentes certificados del R31.';
+      riesgos = ['Volatilidad en demanda de ingreso en 2027-I durante la transición inicial.'];
+      recomendaciones = ['Abrir VAFI Posgrados 360° → Pestaña 5 (Monte Carlo & Pareto) para explorar sensibilidad de correlación y elasticidad.'];
+      limitaciones = mc.advertenciaSupuestos;
+      navActions.push({ id: 'nav-p360-mc', label: 'Abrir Monte Carlo Posgrados 360°', type: 'NAVIGATE', targetScreen: 'simulador-posgrados', readOnlySafe: true });
+      followUps = ['¿Cómo cambia el VAN 2027–2030 ante una reducción del 15 % en los ingresos?', '¿Cuál es el impacto de un incremento extraordinario del salario mínimo (+23 %)?'];
+    } else if (q.includes('van') || q.includes('valor actual neto')) {
+      const vanAbc = trackTool('calculateNPVPosgrados', () => tools.calculateNPVPosgrados('abc_dynamic', 8));
+      const vanStat = tools.calculateNPVPosgrados('static', 8);
+      suggestedAvatarState = vanAbc.pesimista.van >= 0 ? 'positive' : 'alert';
+      respExec =
+        `Al evaluar el cuatrienio **2027–2030 al 8 % E.A. (I₀ = $0)**, el **VAN Base es ${fmtCOPM(vanAbc.base.van)}** (TIR: No aplicable por I₀ = $0). ` +
+        `Ante una reducción del **-15 % en ingresos y +10 % en costos**, el resultado depende de la estructura de egresos: bajo **Costeo Dinámico ABC** (deducción 45,5% y costos variables escalan con el recaudo) el VAN Pesimista permanece positivo en **${fmtCOPM(vanAbc.pesimista.van)}** (RCCO ${vanAbc.pesimista.rcco}x), ` +
+        `mientras que bajo **Estrés Estático** (egresos rígidos +10%) desciende a **${fmtCOPM(vanStat.pesimista.van)}**.`;
+      datos = [
+        { label: 'VAN Base (8% E.A.)', valor: fmtCOPM(vanAbc.base.van), tag: 'CALCULO_DETERMINISTICO' },
+        { label: 'VAN Pesimista (Costeo ABC)', valor: fmtCOPM(vanAbc.pesimista.van), tag: 'ESCENARIO_HIPOTETICO' },
+        { label: 'VAN Pesimista (Estrés Estático)', valor: fmtCOPM(vanStat.pesimista.van), tag: 'ESCENARIO_HIPOTETICO' },
+        { label: 'VAN Optimista (Costeo ABC)', valor: fmtCOPM(vanAbc.optimista.van), tag: 'ESCENARIO_HIPOTETICO' },
+      ];
+      analisis = 'Diferencia auditable entre flujos exactos Tabla 2 ($29.019,58 M) y flujos anuales redondeados Caso 5 ($29.019,53 M).';
+      interpretacion = 'El costeo ABC demuestra resiliencia estructural del Fondo R31 sin generar déficits falsos por rigidez contable.';
+      riesgos = ['Si los costos fijos directos superan el 60% del bloque directo, el margen de maniobra ante contracciones disminuye.'];
+      recomendaciones = ['Contrastar ambos modos (ABC Dinámico vs Estrés Estático) en la Pestaña 6 de VAFI Posgrados 360°.'];
+      limitaciones = 'Horizonte 2027–2030 con tasa de descuento 8% E.A. (ecuación de Fisher: 3% inflación meta + 5% prima real).';
+      navActions.push({ id: 'nav-p360-van', label: 'Abrir Evaluación VAN Posgrados 360°', type: 'NAVIGATE', targetScreen: 'simulador-posgrados', readOnlySafe: true });
+      followUps = ['¿Cuál es la diferencia acumulada entre SMLMV y créditos para 2036?', '¿Cuántos créditos necesita vender una maestría para alcanzar su punto de equilibrio?'];
+    } else if (q.includes('equilibrio')) {
+      const be = trackTool('calculateBreakEvenPosgrados', () => tools.calculateBreakEvenPosgrados(630_000, 42_000_000, 145_000));
+      suggestedAvatarState = be.semaforo === 'verde' ? 'positive' : 'alert';
+      respExec =
+        `Para una **Maestría presencial de referencia (VCAP = $630.000/crédito, FHP 85 %, deducción central 45,5 %, costo variable $145.000/crédito y costos fijos $42 M/período)**, ` +
+        `el margen de contribución disponible es **${fmtCOP(be.margenContribucionPorCredito)}/crédito**, requiriendo **${be.creditosEquilibrio} créditos matriculados** (` +
+        `equivalentes a **${be.estudiantesEquivalentesRequeridos} estudiantes** con 12 créditos promedio) para alcanzar el punto de equilibrio (semáforo **${be.semaforo.toUpperCase()}**).`;
+      datos = [
+        { label: 'Ingreso Neto Disp./Crédito', valor: fmtCOP(be.ingresoNetoDisponiblePorCredito), tag: 'CALCULO_DETERMINISTICO' },
+        { label: 'Margen Contribución/Crédito', valor: fmtCOP(be.margenContribucionPorCredito), tag: 'CALCULO_DETERMINISTICO' },
+        { label: 'Créditos de Equilibrio', valor: `${be.creditosEquilibrio} cr (≈ ${be.estudiantesEquivalentesRequeridos} est.)`, tag: 'CALCULO_DETERMINISTICO' },
+        { label: 'Precio Mínimo Sostenible', valor: be.precioMinimoSosteniblePorCredito ? fmtCOP(be.precioMinimoSosteniblePorCredito) : 'N/A', tag: 'CALCULO_DETERMINISTICO' },
+      ];
+      analisis = be.diagnostico;
+      interpretacion = 'El equilibrio basado en créditos permite abrir seminarios compartidos interprogramas sin depender de cohortes cerradas rígidas.';
+      riesgos = ['Si el margen de contribución por crédito cae a cero o negativo, no existe equilibrio finito.'];
+      recomendaciones = ['Parametrizar costos fijos y variables propios del programa en Pestaña 6 de VAFI Posgrados 360°.'];
+      limitaciones = 'Parámetros de costos fijos ($42 M) y variables ($145.000/crédito) son editables por programa.';
+      navActions.push({ id: 'nav-p360-be', label: 'Abrir Equilibrio por Créditos', type: 'NAVIGATE', targetScreen: 'simulador-posgrados', readOnlySafe: true });
+      followUps = ['¿Qué ocurriría si aumentamos el valor del crédito en un 5 %?', '¿Cuál es el riesgo de no alcanzar la meta de $41.000 millones?'];
+    } else if (q.includes('iaep') || q.includes('salario minimo') || q.includes('23')) {
+      const vol = trackTool('calculateIAEP', () => tools.calculateIAEP(5.1, 7.36, 23.0, 0.75, 0.1, 0.15));
+      const est = tools.calculateIAEP(5.62, 2.8, 10.07, 0.7, 0.1, 0.2);
+      suggestedAvatarState = 'positive';
+      respExec =
+        `Bajo un incremento extraordinario del **SMLMV del +23 %** (IPC 5,10 %, ICES 7,36 %, pesos 75 % / 10 % / 15 %), el **IAEP aplicable resulta en ${vol.iaepAplicablePct.toFixed(3)} %** — ` +
+        `amortiguando en casi **15 puntos porcentuales** el choque tarifario frente a la indexación directa al SMLMV. En el escenario de estabilidad 2022 (pesos 70/10/20), el IAEP es **${est.iaepAplicablePct.toFixed(3)} %**, siempre con salvaguarda de piso mínimo igual al IPC.`;
+      datos = [
+        { label: 'IAEP Volatilidad 2026 (SMLMV +23%)', valor: `${vol.iaepAplicablePct.toFixed(3)}%`, tag: 'CALCULO_DETERMINISTICO' },
+        { label: 'IAEP Estabilidad 2022 (SMLMV +10,07%)', valor: `${est.iaepAplicablePct.toFixed(3)}%`, tag: 'CALCULO_DETERMINISTICO' },
+        { label: 'Ahorro en ajuste vs SMLMV (+23%)', valor: `${(23 - vol.iaepAplicablePct).toFixed(2)} pp`, tag: 'CALCULO_DETERMINISTICO' },
+      ];
+      analisis = `Fórmula: IAEP = max(w_IPC·IPC + w_ICES·ICES + w_SMLMV·ΔSMLMV, IPC). Contribuciones escenario volatilidad: IPC ${vol.contribuciones.ipc}%, ICES ${vol.contribuciones.ices}%, SMLMV ${vol.contribuciones.smlmv}%.`;
+      interpretacion = 'El IAEP desliga las matrículas de decisiones salariales extraordinarias protegiendo simultáneamente la canasta real universitaria y la permanencia estudiantil.';
+      riesgos = ['En escenarios donde ICES y SMLMV queden debajo de inflación, el piso del IPC evita pérdida real del VBCI.'];
+      recomendaciones = ['Simular escenarios macroeconómicos propios en la Pestaña 4 (IAEP & Elasticidad) de VAFI Posgrados 360°.'];
+      limitaciones = 'Los escenarios 2022 y 2026 son referentes metodológicos del Documento Técnico y no tarifas permanentes.';
+      navActions.push({ id: 'nav-p360-iaep', label: 'Abrir Simulador IAEP', type: 'NAVIGATE', targetScreen: 'simulador-posgrados', readOnlySafe: true });
+      followUps = ['¿Cuál es la diferencia acumulada entre SMLMV y créditos para 2036?', '¿Qué ocurriría si aumentamos el valor del crédito en un 5 %?'];
+    } else if (q.includes('2036') || q.includes('smlmv')) {
+      const proj = trackTool('projectRevenuePosgrados', () => tools.projectRevenuePosgrados(10));
+      trackTool('compareTuitionModels', () => tools.compareTuitionModels());
+      suggestedAvatarState = proj.favorableToCredits ? 'positive' : 'alert';
+      respExec =
+        `En la **proyección multivigencia 2027–2036 (10 años, ε = -1,19)**, el modelo por créditos acumula **${fmtCOPM(proj.cumulativeCreditsNominal)}** frente a **${fmtCOPM(proj.cumulativeSmlmvNominal)}** bajo continuidad del SMLMV ` +
+        `(diferencial acumulado de **${proj.cumulativeDeltaCreditsVsSmlmv >= 0 ? '+' : ''}${fmtCOPM(proj.cumulativeDeltaCreditsVsSmlmv)}**, CAGR Créditos ${proj.cagrCreditsPct}% vs SMLMV ${proj.cagrSmlmvPct}%). ` +
+        `En el corte estático inicial de 107 programas, el modelo por créditos cede -6,85% por la rebaja en Especializaciones (-20,46%), lo que justifica la transición bienal.`;
+      datos = [
+        { label: 'Recaudo Acum. 2027–2036 (Créditos)', valor: fmtCOPM(proj.cumulativeCreditsNominal), tag: 'PROYECCION_ESTADISTICA' },
+        { label: 'Recaudo Acum. 2027–2036 (SMLMV)', valor: fmtCOPM(proj.cumulativeSmlmvNominal), tag: 'PROYECCION_ESTADISTICA' },
+        { label: 'Diferencial Acumulado (10 años)', valor: fmtCOPM(proj.cumulativeDeltaCreditsVsSmlmv), tag: 'PROYECCION_ESTADISTICA' },
+        { label: 'Estudiantes 2036 (Créd. vs SMLMV)', valor: `${proj.rows[proj.rows.length - 1]?.creditsStudents.toLocaleString('es-CO')} vs ${proj.rows[proj.rows.length - 1]?.smlmvStudents.toLocaleString('es-CO')}`, tag: 'PROYECCION_ESTADISTICA' },
+      ];
+      analisis = 'Bajo incrementos del SMLMV superiores al IPC, el modelo tradicional expulsa matrícula progresivamente; el esquema por créditos indexado al IAEP estabiliza la población.';
+      interpretacion = 'El resultado depende sensiblemente de la brecha entre SMLMV e IAEP y de la elasticidad efectiva; el simulador permite escenarios favorables o desfavorables sin sesgo.';
+      riesgos = ['Si no se aplica gradualidad en Especializaciones (×1,12 en 2027 y ×1,06 en 2028), el primer año absorbe caída de recaudo.'];
+      recomendaciones = ['Explorar valores nominales vs reales (base 2026) en la Pestaña 6 de VAFI Posgrados 360°.'];
+      limitaciones = 'Proyección condicionada a parámetros macroeconómicos y elasticidad isoelástica configurable.';
+      navActions.push({ id: 'nav-p360-my', label: 'Abrir Proyección 2027–2036', type: 'NAVIGATE', targetScreen: 'simulador-posgrados', readOnlySafe: true });
+      followUps = ['¿Cómo cambia el VAN 2027–2030 ante una reducción del 15 %?', '¿Cuál es el riesgo de no alcanzar la meta de $41.000 millones?'];
+    } else {
+      const pct = parsedPct !== null ? parsedPct : 5;
+      const dem = trackTool('estimateDemand', () => tools.estimateDemand(pct, -1.19));
+      const vb = trackTool('calculateVBCI', () => tools.calculateVBCI('maestria', 'presencial'));
+      const vc = trackTool('calculateVCAP', () => tools.calculateVCAP(vb.vbciAplicable, 1, 1, 1, 1));
+      suggestedAvatarState = dem.alertaImpactoNegativoRecaudo ? 'alert' : 'positive';
+      respExec =
+        `Con una elasticidad de referencia **ε = -1,19** (demanda elástica, |ε| > 1) y un ajuste de **${pct >= 0 ? '+' : ''}${pct} %** sobre el valor del crédito (base Maestría Presencial VCAP = ${fmtCOP(vc.vcapRounded)}), ` +
+        `la matrícula proyectada cambia en **${dem.variacionDemandaEstudiantes >= 0 ? '+' : ''}${dem.variacionDemandaEstudiantes} estudiantes (${dem.variacionDemandaPct}%)** (de 7.143 a **${dem.demandaProyectada.toLocaleString('es-CO')}**), ` +
+        `generando un impacto estimado en recaudo de **${dem.variacionRecaudoCOP >= 0 ? '+' : ''}${fmtCOPM(dem.variacionRecaudoCOP)} (${dem.variacionRecaudoPct}%)**.`;
+      datos = [
+        { label: 'VBCI / VCAP Referencia Maestría', valor: `${fmtCOP(vb.vbciAplicable)} / ${fmtCOP(vc.vcapRounded)}`, tag: 'DATO_VERIFICADO' },
+        { label: 'Variación Tarifa Simulada', valor: `${pct >= 0 ? '+' : ''}${pct}%`, tag: 'ESCENARIO_HIPOTETICO' },
+        { label: 'Impacto en Estudiantes', valor: `${dem.variacionDemandaEstudiantes} (${dem.variacionDemandaPct}%)`, tag: 'PROYECCION_ESTADISTICA' },
+        { label: 'Impacto en Recaudo Neto', valor: `${fmtCOPM(dem.variacionRecaudoCOP)} (${dem.variacionRecaudoPct}%)`, tag: 'PROYECCION_ESTADISTICA' },
+      ];
+      analisis = dem.especificacionUsada;
+      interpretacion = dem.alertaImpactoNegativoRecaudo || 'En zonas elásticas, reducciones competitivas de tarifa tienden a estimular matrícula y proteger el volumen de recaudo.';
+      riesgos = ['La elasticidad institucional (-1,19) es una referencia estadística agregada y no constituye una ley causal exacta para todos los programas.'];
+      recomendaciones = ['Usar el Optimizador de Frontera de Pareto en VAFI Posgrados 360° para balancear tarifa, matrícula y riesgo de meta.'];
+      limitaciones = 'Extensión isoelástica configurable; valide con precios publicados por facultad y competencia local.';
+      navActions.push({ id: 'nav-p360-el', label: 'Abrir Simulador Posgrados 360°', type: 'NAVIGATE', targetScreen: 'simulador-posgrados', readOnlySafe: true });
+      followUps = ['¿Cuál es el riesgo de no alcanzar la meta de $41.000 millones?', '¿Cuántos créditos necesita vender una maestría para alcanzar su punto de equilibrio?'];
+    }
+  } else if (q.includes('monte carlo') || q.includes('probabilid') || q.includes('percentil') || q.includes('banda de incertidumbre')) {
     intent = 'monte_carlo';
     const mc = trackTool('ejecutarMonteCarlo', () => tools.ejecutarMonteCarlo(1000));
     trackTool('analizarEscenarios', () => tools.analizarEscenarios());

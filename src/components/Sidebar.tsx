@@ -62,6 +62,7 @@ export const NAV_GROUPS: { title: string; items: NavItemDef[] }[] = [
     items: [
       { screen: 'nomina', label: 'Nómina', group: 'Personal & Académico', icon: Users },
       { screen: 'posgrados', label: 'Posgrados (R31)', group: 'Personal & Académico', icon: GraduationCap },
+      { screen: 'simulador-posgrados', label: 'Simulador de Posgrados', group: 'Personal & Académico', icon: Sparkles },
       { screen: 'catedra', label: 'Horas Cátedra', group: 'Personal & Académico', icon: Clock },
       { screen: 'budget', label: 'Costeo Programa', group: 'Personal & Académico', icon: Wallet },
     ],

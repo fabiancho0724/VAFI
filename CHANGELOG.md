@@ -1,5 +1,17 @@
 # CHANGELOG — VAFI / CENTAVITO AI 4.0
 
+## [4.1.0] — VAFI POSGRADOS 360° (Laboratorio de Simulación e Inteligencia Financiera)
+*Rama: `vafi-god-mode-upgrade`.*
+
+### Añadido
+- **Nuevo módulo principal `Simulador de Posgrados` (`#simulador-posgrados`):** integrado en `App.tsx`, `Sidebar.tsx`, `Topnav.tsx` y `CentavitoGlobalDrawer.tsx` preservando intacto el módulo previo `PosgradosScreen.tsx`.
+- **Motor Financiero Auditable (`src/lib/posgrados360/financialEngine.ts`):** VBCI (`0,90 × PVI` y Matriz 2026 + convergencia bienal Especializaciones), VCAP ponderado (`20/20/30/30`, límites `[0,80 ; 2,50]`, baremo 1–5 y alerta de cobertura de costos), Simulador Individual de Matrícula con las 9 excepciones académicas y fraccionamiento 60/40, IAEP con normalización y piso mínimo IPC (ref. 2022 `6,228%` y 2026 `8,011%`), Sostenibilidad R31 con Costeo ABC sin doble conteo (`45,5%` vs `54,5%`), Punto de Equilibrio por Créditos con semáforo, y Evaluación Financiera VAN 2027–2030 separando Estrés Estático vs Costeo Dinámico ABC (TIR honesta "No aplicable" cuando `I₀ = $0`).
+- **Motor Estadístico y Optimización (`src/lib/posgrados360/analyticsEngine.ts`):** Análisis observacional puro (`<10`, `10–15`, `>15`), Contrafactual histórico (4 magnitudes, 4 cr terminación, tope configurable 15 cr, prorrateo doble programa, FHP jerárquico), Elasticidad (`ε = -1,19`) con curvas precio-demanda/recaudo, Monte Carlo de **20.000 iteraciones** consolidando cada año antes de percentiles, Proyección Multivigencia 1–20 años (nominal/real, SMLMV vs Créditos vs Transición), Optimizador multivariable con Frontera de Pareto, 12 escenarios preconfigurados y diagrama Tornado.
+- **ETL, Gobernanza y Reportes (`dataPipeline.ts`, `reportExporter.ts`):** importación CSV/XLSX/JSON con anonimización automática de estudiantes, reporte de calidad, rollback en 1 clic, 3 plantillas descargables, RBAC de 5 roles, registro inmutable de corridas y generación de informes de 16 secciones para 7 audiencias UPTC (PDF, Excel multi-hoja, CSV, JSON).
+- **Integración Centavito IA:** añadidas 12 herramientas determinísticas especializadas de Posgrados 360° en `centavito2CognitiveEngine.ts` (catálogo total ampliado a 50 herramientas).
+- **Tablero Ejecutivo (`DashboardScreen.tsx`):** restauración transversal de valores iniciales 2026 de Ingresos (`$489.266,9 M`) y Gastos (`$488.993,0 M` vía `src/data/gastosInicial2026.json`).
+- **Pruebas y Documentación:** 7 nuevas pruebas (`test_50`–`test_56`, total 56/56 PASS incluyendo los 5 casos exactos de referencia) y 4 documentos técnicos completos de Posgrados 360°.
+
 ## [4.0.0] — CENTAVITO AI 4.0 (JARVIS Financial Intelligence Edition)
 *Rama: `vafi-god-mode-upgrade` (pendiente de revisión y autorización para despliegue a `main`).*
 

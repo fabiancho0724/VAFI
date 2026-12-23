@@ -83,6 +83,7 @@ const SCREEN_NAMES: Record<string, string> = {
   presupuesto: 'Presupuesto',
   'presupuesto-comparativo': 'Comparación Presupuesto 2025–2027',
   posgrados: 'Posgrados (R31)',
+  'simulador-posgrados': 'Simulador de Posgrados (360°)',
   nomina: 'Nómina',
   catedra: 'Horas Cátedra',
   poa: 'POA Disponible',
@@ -117,6 +118,15 @@ function getContextualPrompts(screen: string): string[] {
       '¿Qué es el Comprobante 3550 y por qué no debe duplicarse?',
       '¿Qué fuentes tienen disponibilidad negativa hoy (R10.5, R16.0, R34)?',
       '¿Cómo cubre la nómina de diciembre de $76.000 M?',
+    ];
+  }
+  if (screen === 'simulador-posgrados') {
+    return [
+      '¿Qué ocurriría si aumentamos el valor del crédito en un 5 %?',
+      '¿Cuál es el riesgo de no alcanzar la meta de $41.000 millones en Monte Carlo?',
+      '¿Cuántos créditos necesita vender una maestría para alcanzar su punto de equilibrio?',
+      '¿Cuál es el impacto de un incremento extraordinario del salario mínimo (+23 %)?',
+      '¿Cómo cambia el VAN 2027–2030 ante una reducción del 15 % en los ingresos?',
     ];
   }
   if (screen === 'predictive' || screen === 'multiyear' || screen === 'posgrados') {

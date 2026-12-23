@@ -16,6 +16,7 @@ const RepositoryScreen = lazy(() => import('./screens/RepositoryScreen').then((m
 const ExportReportScreen = lazy(() => import('./screens/ExportReportScreen').then((m) => ({ default: m.ExportReportScreen })));
 const NominaScreen = lazy(() => import('./screens/NominaScreen').then((m) => ({ default: m.NominaScreen })));
 const PosgradosScreen = lazy(() => import('./screens/PosgradosScreen').then((m) => ({ default: m.PosgradosScreen })));
+const Posgrados360Screen = lazy(() => import('./screens/Posgrados360Screen').then((m) => ({ default: m.Posgrados360Screen })));
 const HorasCatedraScreen = lazy(() => import('./screens/HorasCatedraScreen').then((m) => ({ default: m.HorasCatedraScreen })));
 const AssistantScreen = lazy(() => import('./screens/AssistantScreen').then((m) => ({ default: m.AssistantScreen })));
 const CashFlowScreen = lazy(() => import('./screens/CashFlowScreen').then((m) => ({ default: m.CashFlowScreen })));
@@ -48,6 +49,7 @@ export const VALID_SCREENS: Record<string, string> = {
   reports: 'Reportes y Exportación',
   nomina: 'Nómina Institucional',
   posgrados: 'Posgrados (R31)',
+  'simulador-posgrados': 'Simulador de Posgrados (360°)',
   catedra: 'Horas Cátedra',
   assistant: 'CENTAVITO IA',
 };
@@ -197,6 +199,7 @@ export default function App() {
           {currentScreen === 'reports' && <ExportReportScreen onNavigate={handleNavigate} />}
           {currentScreen === 'nomina' && <NominaScreen onNavigate={handleNavigate} />}
           {currentScreen === 'posgrados' && <PosgradosScreen onNavigate={handleNavigate} />}
+          {currentScreen === 'simulador-posgrados' && <Posgrados360Screen onNavigate={handleNavigate} />}
           {currentScreen === 'catedra' && <HorasCatedraScreen onNavigate={handleNavigate} />}
           {currentScreen === 'assistant' && <AssistantScreen onNavigate={handleNavigate} />}
         </Suspense>
