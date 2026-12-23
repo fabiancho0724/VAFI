@@ -879,6 +879,39 @@ class TestVafiPosgrados360Lab(unittest.TestCase):
                 offenders.append(str(tsx.relative_to(self.root)))
         self.assertEqual(offenders, [], f"Archivos TSX usan React en runtime sin importarlo: {offenders}")
 
+    def test_58_light_mode_covers_all_dark_backgrounds_and_light_texts(self):
+        import re
+        css = (self.root / "src/index.css").read_text(encoding="utf-8")
+        light_start = css.index('html[data-theme="light"]')
+        light_end = css.index("@media print")
+        light_css = css[light_start:light_end]
+
+        raw_selectors = re.findall(r"\.([a-zA-Z0-9_\\\[\]#/\.-]+)", light_css)
+        handled = {re.sub(r"\\(.)", r"\1", s).split(":")[0] for s in raw_selectors}
+
+        missing_bg = set()
+        missing_text = set()
+        bg_pat = re.compile(
+            r"(?<![:\w-])bg-(?:\[#[0-2][0-9a-fA-F]{5}\](?:/\d+)?|(?:slate|zinc|gray)-[789]\d\d(?:/\d+)?|(?:emerald|amber|blue|sky|cyan|rose|red|indigo|purple|violet)-950(?:/\d+)?|black(?:/\d+)?)"
+        )
+        text_pat = re.compile(
+            r"(?<![:\w-])text-(?:white(?:/\d+)?|\[#(?:ffcc29|FFCC29|4ade80|38bdf8|7bd0ff|22d3ee|ff5b5b|f43f5e|f87171|94a3b8)\]|(?:slate|zinc|gray|emerald|amber|sky|blue|cyan|rose|red|indigo|purple|violet|teal|yellow|orange|green|fuchsia|pink)-[1234]00(?:/\d+)?)"
+        )
+        for tsx in (self.root / "src").rglob("*.tsx"):
+            txt = tsx.read_text(encoding="utf-8")
+            for cls in bg_pat.findall(txt):
+                if cls in ("bg-[#15803d]", "bg-black/5"):
+                    continue
+                if cls not in handled:
+                    missing_bg.add(cls)
+            for cls in text_pat.findall(txt):
+                if cls not in handled:
+                    missing_text.add(cls)
+
+        self.assertEqual(sorted(missing_bg), [], f"Fondos oscuros sin soporte en modo claro: {sorted(missing_bg)}")
+        self.assertEqual(sorted(missing_text), [], f"Textos claros sin soporte en modo claro: {sorted(missing_text)}")
+        self.assertIn(".recharts-default-tooltip", light_css)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
