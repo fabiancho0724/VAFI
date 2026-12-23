@@ -912,6 +912,64 @@ class TestVafiPosgrados360Lab(unittest.TestCase):
         self.assertEqual(sorted(missing_text), [], f"Textos claros sin soporte en modo claro: {sorted(missing_text)}")
         self.assertIn(".recharts-default-tooltip", light_css)
 
+    def test_59_cover_next_gen_components_and_no_static_stock_hero(self):
+        cover = (self.root / "src/screens/CoverScreen.tsx").read_text(encoding="utf-8")
+        core = (self.root / "src/components/cover/FinancialIntelligenceCore.tsx").read_text(encoding="utf-8")
+        prims = (self.root / "src/components/cover/CoverPrimitives.tsx").read_text(encoding="utf-8")
+        cent = (self.root / "src/components/cover/CoverCentavitoHero.tsx").read_text(encoding="utf-8")
+        svc = (self.root / "src/lib/coverDataService.ts").read_text(encoding="utf-8")
+
+        # Cero imagen financiera genérica en inglés/dólares
+        self.assertNotIn("/financial_hero.png", cover)
+        # Cero afirmaciones publicitarias no demostrables (Sección 16)
+        self.assertNotIn("verificado al peso", cover.lower())
+        self.assertNotIn("tiempo real", cover.lower())
+        self.assertNotIn("100% conciliado", cover.lower())
+
+        # Componentes reutilizables y núcleo interactivo
+        for sym in [
+            "FinancialMetricCard",
+            "InteractiveModuleCard",
+            "FinancialStatusBadge",
+            "InsightCard",
+            "DataSourceStatus",
+            "CommandPalette",
+            "ThemeSwitcher",
+            "FinancialSparkline",
+        ]:
+            self.assertIn(f"export function {sym}", prims, f"Falta componente reutilizable: {sym}")
+
+        self.assertIn("FinancialIntelligenceCore", cover)
+        self.assertIn("Financial Intelligence Core", core)
+        self.assertIn("CoverCentavitoHero", cover)
+        self.assertIn("CentavitoAvatar", cent)
+        self.assertIn("Pregúntale a Centavito sobre las finanzas de la UPTC", cent)
+        self.assertIn("runCentavito2Query", cent)
+        self.assertIn("Resumen%20Hoy.csv", svc)
+
+    def test_60_cover_theme_system_anti_fouc_and_a11y(self):
+        html = (self.root / "index.html").read_text(encoding="utf-8")
+        theme_ts = (self.root / "src/lib/theme.ts").read_text(encoding="utf-8")
+        cover = (self.root / "src/screens/CoverScreen.tsx").read_text(encoding="utf-8")
+
+        self.assertIn('lang="es"', html)
+        self.assertIn("prefers-color-scheme", html)
+        self.assertIn("vafi_theme", html)
+        self.assertIn("'system'", theme_ts)
+        self.assertIn("skip-link", cover)
+        self.assertIn("vafi-brand-badge", cover)
+        self.assertIn("Cmd+K", cover)
+
+    def test_61_cover_data_service_22_resources_and_6_proactive_insights(self):
+        import re
+        svc = (self.root / "src/lib/coverDataService.ts").read_text(encoding="utf-8")
+        # Verificar 22 recursos de respaldo verificados (sin UNISALUD) y 6 hallazgos con clasificación epistémica
+        rows = re.findall(r"rawLabel:\s*'([^']+)'", svc)
+        self.assertEqual(len(rows), 22, f"Se esperaban 22 recursos en coverDataService, encontrados: {len(rows)}")
+        self.assertFalse(any("UNISALUD" in r.upper() for r in rows))
+        for kind in ["'HECHO'", "'INFERENCIA'", "'PROYECCION'"]:
+            self.assertIn(kind, svc)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

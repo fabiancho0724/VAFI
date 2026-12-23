@@ -1,5 +1,19 @@
 # CHANGELOG — VAFI / CENTAVITO AI 4.0
 
+## [4.2.0] — VAFI NEXT GENERATION (Portada Institucional, Financial Intelligence Core y Modo Claro WCAG 2.2 AA)
+*Rama: `vafi-god-mode-upgrade`.*
+
+### Añadido
+- **Nueva Portada `VAFI — Financial Intelligence Platform` (`src/screens/CoverScreen.tsx`):** transformación completa de la portada institucional con encabezado adaptativo, menús desplegables funcionales, buscador global `Cmd/Ctrl + K` (`CommandPalette`), centro de notificaciones conectado a alertas reales, selector de tema **Claro / Oscuro / Automático (SO)** y menú móvil.
+- **Financial Intelligence Core (`src/components/cover/FinancialIntelligenceCore.tsx`):** sustituye la imagen financiera estática genérica (`/financial_hero.png`) por un núcleo financiero interactivo conectado a los 22 recursos reales de `Resumen Hoy.csv` (sin UNISALUD), con cambio de vigencia (`2026 Corte Dic` / `2027 Proyecto`), filtro por recurso, gauge circular, cadena presupuestal y vista tabular accesible.
+- **Centro de Control de Indicadores Financieros y Componentes Reutilizables (`src/components/cover/CoverPrimitives.tsx`, `src/lib/coverDataService.ts`):** 7 tarjetas KPI interactivas diferenciando Aforo, Recaudo, Compromisos, Pagos, CxP, Disponible Hoy y Caja Teórica (remitiendo explícitamente a **Caja HOY** para saldo bancario de 85 cuentas), panel exploratorio de impulsores, ecosistema filtrable de los 23 módulos reales, **Centavito Insights** con 6 hallazgos proactivos clasificados (*Hecho / Inferencia / Proyección*) y sección **Transparencia y Calidad de Datos**.
+- **Centavito 4.0 Protagonista en Portada (`src/components/cover/CoverCentavitoHero.tsx`):** avatar animado original (`CentavitoAvatar`), barra de consulta conectada mediante carga diferida al motor de 50 herramientas, 8 consultas sugeridas, micrófono y voz femenina estrictamente *opt-in*, historial de sesión y navegación contextual.
+- **Sistema de Temas Sin Parpadeo (`src/lib/theme.ts`, `index.html`, `src/index.css`):** script anti-FOUC en `index.html`, `lang="es"`, fuentes `Plus Jakarta Sans` / `Inter` / `JetBrains Mono`, sincronización en `App.tsx` y `Topnav.tsx`, y cobertura auditada del 100% de fondos oscuros, gradientes, textos, formularios y tooltips Recharts en modo claro.
+- **Documentación y Pruebas QA:** reporte completo en `VAFI_NEXTGEN_PORTADA_DOCUMENTACION_Y_AUDITORIA.md` y 5 nuevas pruebas automatizadas (`test_57`–`test_61`, total **61/61 PASS**).
+
+### Corregido
+- **Vista Multivigencia (`src/screens/MultiYearProjectionScreen.tsx`):** corregido error en tiempo de ejecución `Can't find variable: React` causado por `<React.Fragment>` sin importación default de `React`.
+
 ## [4.1.0] — VAFI POSGRADOS 360° (Laboratorio de Simulación e Inteligencia Financiera)
 *Rama: `vafi-god-mode-upgrade`.*
 
