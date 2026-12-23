@@ -866,6 +866,19 @@ class TestVafiPosgrados360Lab(unittest.TestCase):
             self.assertTrue(p.exists(), f"Falta entregable documental Posgrados 360: {doc}")
             self.assertGreater(p.stat().st_size, 1000, f"Documento Posgrados 360 incompleto: {doc}")
 
+    def test_57_no_missing_react_runtime_imports_across_tsx(self):
+        import re
+        runtime_pat = re.compile(
+            r"(?:<React\.[A-Za-z0-9_]+|\bReact\.(?:Fragment|createElement|Children|cloneElement|forwardRef|memo|lazy|Suspense|StrictMode|startTransition|use[A-Z][A-Za-z0-9_]*))"
+        )
+        import_pat = re.compile(r"import\s+React\b|import\s+\*\s+as\s+React\b")
+        offenders = []
+        for tsx in (self.root / "src").rglob("*.tsx"):
+            txt = tsx.read_text(encoding="utf-8")
+            if runtime_pat.search(txt) and not import_pat.search(txt):
+                offenders.append(str(tsx.relative_to(self.root)))
+        self.assertEqual(offenders, [], f"Archivos TSX usan React en runtime sin importarlo: {offenders}")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Folder, FileText, Search, Download, Filter, MoreVertical, FileCode, FileSpreadsheet, LogIn, ExternalLink, LogOut, Loader2 } from 'lucide-react';
 import { initAuth, googleSignIn, getAccessToken, logout } from '../lib/auth';
 import { User } from 'firebase/auth';
